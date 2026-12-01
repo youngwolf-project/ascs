@@ -309,9 +309,7 @@ private:
 			if (is_connected)
 				pre_handle_msg(msg_can);
 
-			ascs::do_something_to_all(msg_can, [this](typename Unpacker::msg_type& msg) {
-				temp_msg_can.emplace_back(is_connected ? peer_addr : temp_addr, std::move(msg));
-			});
+			ascs::do_something_to_all(msg_can, [this](typename Unpacker::msg_type& msg) {temp_msg_can.emplace_back(is_connected ? peer_addr : temp_addr, std::move(msg));});
 			if (handle_msg()) //if macro ASCS_PASSIVE_RECV been defined, handle_msg will always return false
 				do_recv_msg(); //receive msg in sequence
 		}
@@ -460,7 +458,8 @@ private:
 template<typename Packer, typename Unpacker, typename Matrix = i_matrix,
 	template<typename> class InQueue = ASCS_INPUT_QUEUE, template<typename...> class InContainer = ASCS_INPUT_CONTAINER,
 	template<typename> class OutQueue = ASCS_OUTPUT_QUEUE, template<typename...> class OutContainer = ASCS_OUTPUT_CONTAINER>
-class unix_socket_base : public generic_socket<Packer, Unpacker, Matrix, asio::local::datagram_protocol::socket, asio::local::datagram_protocol, InQueue, InContainer, OutQueue, OutContainer>
+class unix_socket_base : public generic_socket<Packer, Unpacker, Matrix, asio::local::datagram_protocol::socket, asio::local::datagram_protocol,
+	InQueue, InContainer, OutQueue, OutContainer>
 {
 private:
 	typedef asio::local::datagram_protocol Family;
