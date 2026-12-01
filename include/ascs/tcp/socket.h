@@ -33,8 +33,8 @@ protected:
 			return false;
 		}
 
-		boost::asio::async_read(this->next_layer(), std::move(recv_buff), [this](const boost::system::error_code& ec, size_t bytes_transferred) {
-			return completion_checker(ec, bytes_transferred);}, std::forward<F>(handler));
+		boost::asio::async_read(this->next_layer(), std::move(recv_buff),
+			[this](const boost::system::error_code& ec, size_t bytes_transferred) {return completion_checker(ec, bytes_transferred);}, std::forward<F>(handler));
 		return true;
 	}
 	bool parse_msg(size_t bytes_transferred, std::list<OutMsgType>& msg_can) {return this->unpacker()->parse_msg(bytes_transferred, msg_can);}
@@ -47,8 +47,8 @@ protected:
 		return boost::asio::detail::default_max_transfer_size;
 #endif
 	}
-	template<typename Buffer, typename F> void async_write(const Buffer& msg_can, F&& handler)
-		{boost::asio::async_write(this->next_layer(), msg_can, std::forward<F>(handler));}
+	template<typename Buffer, typename F>
+	void async_write(const Buffer& msg_can, F&& handler) {boost::asio::async_write(this->next_layer(), msg_can, std::forward<F>(handler));}
 
 private:
 	size_t completion_checker(const boost::system::error_code& ec, size_t bytes_transferred)
@@ -73,11 +73,11 @@ private:
 	typedef ReaderWriter<socket2<Socket, Packer, Unpacker, InQueue, InContainer, OutQueue, OutContainer>, out_msg_type> super;
 
 protected:
-	enum link_status {CONNECTED, FORCE_SHUTTING_DOWN, GRACEFUL_SHUTTING_DOWN, BROKEN, HANDSHAKING};
-
 	using super::super;
 
 public:
+	enum link_status {CONNECTED, FORCE_SHUTTING_DOWN, GRACEFUL_SHUTTING_DOWN, BROKEN, HANDSHAKING};
+
 	static const typename super::tid TIMER_BEGIN = super::TIMER_END;
 	static const typename super::tid TIMER_ASYNC_SHUTDOWN = TIMER_BEGIN;
 	static const typename super::tid TIMER_END = TIMER_BEGIN + 5;
@@ -147,6 +147,10 @@ public:
 		unified_out::error_out(ASCS_LLF " %s [%s %s] %s (%d %s)", this->id(), nullptr == head ? "" : head,
 			local_addr.data(), remote_addr.data(), nullptr == tail ? "" : tail, ec.value(), ec.message().data());
 	}
+
+	void show_info_2(const boost::system::error_code& ec, const char* head = nullptr, const char* error_info = nullptr, const char* succ_info = nullptr) const
+		{ec ? show_info(ec, head, error_info) : show_info(head, succ_info);}
+	void show_error_info(const boost::system::error_code& ec, const char* head = nullptr, const char* tail = nullptr) const {if (ec) show_info(ec, head, tail);}
 
 	void show_status() const
 	{
@@ -222,8 +226,23 @@ public:
 	///////////////////////////////////////////////////
 
 protected:
-	void force_shutdown() {this->dispatch_in_io_strand([this]() {_force_shutdown();});}
-	void graceful_shutdown() {this->dispatch_in_io_strand([this]() {_graceful_shutdown();});}
+	void force_shutdown() {if (link_status::FORCE_SHUTTING_DOWN != status) shutdown();}
+	void graceful_shutdown()
+	{
+		if (is_broken())
+			shutdown();
+		else if (!is_shutting_down())
+		{
+			status = link_status::GRACEFUL_SHUTTING_DOWN;
+
+			boost::system::error_code ec;
+			this->lowest_layer().shutdown(boost::asio::socket_base::shutdown_send, ec);
+			if (ec) //graceful shutdown is impossible
+				shutdown();
+			else
+				this->set_timer(TIMER_ASYNC_SHUTDOWN, 10, [this](typename super::tid id)->bool {return shutdown_handler(ASCS_GRACEFUL_SHUTDOWN_MAX_DURATION * 100);});
+		}
+	}
 
 	//used by ssl and websocket
 	void start_graceful_shutdown_monitoring()
@@ -285,24 +304,6 @@ private:
 #ifdef ASCS_SYNC_SEND
 	using super::do_direct_sync_send_msg;
 #endif
-
-	void _force_shutdown() {if (link_status::FORCE_SHUTTING_DOWN != status) shutdown();}
-	void _graceful_shutdown()
-	{
-		if (is_broken())
-			shutdown();
-		else if (!is_shutting_down())
-		{
-			status = link_status::GRACEFUL_SHUTTING_DOWN;
-
-			boost::system::error_code ec;
-			this->lowest_layer().shutdown(boost::asio::socket_base::shutdown_send, ec);
-			if (ec) //graceful shutdown is impossible
-				shutdown();
-			else
-				this->set_timer(TIMER_ASYNC_SHUTDOWN, 10, [this](typename super::tid id)->bool {return shutdown_handler(ASCS_GRACEFUL_SHUTDOWN_MAX_DURATION * 100);});
-		}
-	}
 
 	void shutdown()
 	{

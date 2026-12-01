@@ -30,33 +30,21 @@ public:
 
 public:
 	virtual void reset() {this->reset_next_layer(ctx); Socket::reset();}
-
 	boost::asio::ssl::context& get_context() {return ctx;}
 
 protected:
-	virtual void on_handshake(const boost::system::error_code& ec)
-	{
-		if (!ec)
-			this->show_info(nullptr, "handshake success.");
-		else
-			this->show_info(ec, nullptr, "handshake failed");
-	}
+	virtual void on_handshake(const boost::system::error_code& ec) {this->show_info_2(ec, nullptr, "handshake failed", "handshake success.");}
 	virtual void on_recv_error(const boost::system::error_code& ec) {this->stop_graceful_shutdown_monitoring(); Socket::on_recv_error(ec);}
 
 	void shutdown_ssl()
 	{
 		this->status = Socket::link_status::GRACEFUL_SHUTTING_DOWN;
-		this->dispatch_in_io_strand([this]() {
-			this->show_info("ssl link:", "been shutting down.");
-			this->start_graceful_shutdown_monitoring();
-			this->next_layer().async_shutdown(this->track_async_call([this](const boost::system::error_code& ec) {
-				//do not stop the shutdown monitoring at here, sometimes, this async_shutdown cannot trigger on_recv_error,
-				//very strange, maybe, there's a bug in Asio. so we stop it in on_recv_error.
-				//this->stop_graceful_shutdown_monitoring();
-				if (ec)
-					this->show_info(ec, "ssl link", "async shutdown failed");
-			}));
-		});
+		this->show_info("ssl link:", "been shutting down.");
+		this->start_graceful_shutdown_monitoring();
+		boost::system::error_code ec;
+		this->next_layer().next_layer().cancel(ec);
+		if (boost::asio::error::operation_not_supported == ec)
+			this->next_layer().next_layer().close(ec);
 	}
 
 private:
@@ -66,10 +54,12 @@ private:
 template<typename Packer, typename Unpacker, typename Matrix = i_matrix,
 	template<typename> class InQueue = ASCS_INPUT_QUEUE, template<typename...> class InContainer = ASCS_INPUT_CONTAINER,
 	template<typename> class OutQueue = ASCS_OUTPUT_QUEUE, template<typename...> class OutContainer = ASCS_OUTPUT_CONTAINER>
-class client_socket_base : public socket<tcp::client_socket_base<Packer, Unpacker, Matrix, boost::asio::ssl::stream<boost::asio::ip::tcp::socket>, InQueue, InContainer, OutQueue, OutContainer>>
+class client_socket_base : public socket<tcp::client_socket_base<Packer, Unpacker, Matrix, boost::asio::ssl::stream<boost::asio::ip::tcp::socket>,
+	InQueue, InContainer, OutQueue, OutContainer>>
 {
 private:
-	typedef socket<tcp::client_socket_base<Packer, Unpacker, Matrix, boost::asio::ssl::stream<boost::asio::ip::tcp::socket>, InQueue, InContainer, OutQueue, OutContainer>> super;
+	typedef socket<tcp::client_socket_base<Packer, Unpacker, Matrix, boost::asio::ssl::stream<boost::asio::ip::tcp::socket>,
+		InQueue, InContainer, OutQueue, OutContainer>> super;
 
 public:
 	using super::super;
@@ -77,22 +67,22 @@ public:
 	virtual const char* type_name() const {return "SSL (client endpoint)";}
 	virtual int type_id() const {return 3;}
 
-	//these functions are not thread safe, please note.
 	void disconnect(bool reconnect = false) {force_shutdown(reconnect);}
-	void force_shutdown(bool reconnect = false) {graceful_shutdown(reconnect);}
-	void graceful_shutdown(bool reconnect = false)
+	void force_shutdown(bool reconnect = false)
 	{
-		if (this->is_ready())
-		{
+		this->dispatch_in_io_strand(ASCS_COPY_ALL_AND_THIS() {
+			if (!this->is_ready())
+				return super::force_shutdown(reconnect);
+
 			this->set_reconnect(reconnect);
 			shutdown_ssl();
-		}
-		else
-			super::force_shutdown(reconnect);
+		});
 	}
+	void graceful_shutdown(bool reconnect = false) {force_shutdown(reconnect);}
 
 protected:
-	virtual void on_unpack_error() {unified_out::info_out(ASCS_LLF " can not unpack msg.", this->id()); this->unpacker()->dump_left_data(); force_shutdown(this->is_reconnect());}
+	virtual void on_unpack_error()
+		{unified_out::info_out(ASCS_LLF " can not unpack msg.", this->id()); this->unpacker()->dump_left_data(); force_shutdown(this->is_reconnect());}
 	virtual void on_close()
 	{
 		this->reset_next_layer(this->get_context());
@@ -105,7 +95,8 @@ private:
 		if (!ec)
 		{
 			this->status = super::link_status::HANDSHAKING;
-			this->next_layer().async_handshake(boost::asio::ssl::stream_base::client, this->track_async_call([this](const boost::system::error_code& ec) {handle_handshake(ec);}));
+			this->next_layer().async_handshake(boost::asio::ssl::stream_base::client,
+				this->track_async_call([this](const boost::system::error_code& ec) {handle_handshake(ec);}));
 		}
 		else
 			super::connect_handler(ec);
@@ -140,10 +131,12 @@ private:
 template<typename Packer, typename Unpacker, typename Server = tcp::i_server,
 	template<typename> class InQueue = ASCS_INPUT_QUEUE, template<typename...> class InContainer = ASCS_INPUT_CONTAINER,
 	template<typename> class OutQueue = ASCS_OUTPUT_QUEUE, template<typename...> class OutContainer = ASCS_OUTPUT_CONTAINER>
-class server_socket_base : public socket<tcp::server_socket_base<Packer, Unpacker, Server, boost::asio::ssl::stream<boost::asio::ip::tcp::socket>, InQueue, InContainer, OutQueue, OutContainer>>
+class server_socket_base : public socket<tcp::server_socket_base<Packer, Unpacker, Server, boost::asio::ssl::stream<boost::asio::ip::tcp::socket>,
+	InQueue, InContainer, OutQueue, OutContainer>>
 {
 private:
-	typedef socket<tcp::server_socket_base<Packer, Unpacker, Server, boost::asio::ssl::stream<boost::asio::ip::tcp::socket>, InQueue, InContainer, OutQueue, OutContainer>> super;
+	typedef socket<tcp::server_socket_base<Packer, Unpacker, Server, boost::asio::ssl::stream<boost::asio::ip::tcp::socket>,
+		InQueue, InContainer, OutQueue, OutContainer>> super;
 
 public:
 	using super::super;
@@ -151,16 +144,16 @@ public:
 	virtual const char* type_name() const {return "SSL (server endpoint)";}
 	virtual int type_id() const {return 4;}
 
-	//these functions are not thread safe, please note.
 	void disconnect() {force_shutdown();}
-	void force_shutdown() {graceful_shutdown();}
-	void graceful_shutdown() {if (this->is_ready()) shutdown_ssl(); else super::force_shutdown();}
+	void force_shutdown() {this->dispatch_in_io_strand([this]() {if (this->is_ready()) shutdown_ssl(); else super::force_shutdown();});}
+	void graceful_shutdown() {force_shutdown();}
 
 protected:
 	virtual bool do_start() //intercept tcp::server_socket_base::do_start (to add handshake)
 	{
 		this->status = super::link_status::HANDSHAKING;
-		this->next_layer().async_handshake(boost::asio::ssl::stream_base::server, this->track_async_call([this](const boost::system::error_code& ec) {handle_handshake(ec);}));
+		this->next_layer().async_handshake(boost::asio::ssl::stream_base::server,
+			this->track_async_call([this](const boost::system::error_code& ec) {handle_handshake(ec);}));
 		return true;
 	}
 
