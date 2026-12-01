@@ -73,11 +73,11 @@ private:
 	typedef ReaderWriter<socket2<Socket, Packer, Unpacker, InQueue, InContainer, OutQueue, OutContainer>, out_msg_type> super;
 
 protected:
-	enum link_status {CONNECTED, FORCE_SHUTTING_DOWN, GRACEFUL_SHUTTING_DOWN, BROKEN, HANDSHAKING};
-
 	using super::super;
 
 public:
+	enum link_status {CONNECTED, FORCE_SHUTTING_DOWN, GRACEFUL_SHUTTING_DOWN, BROKEN, HANDSHAKING};
+
 	static const typename super::tid TIMER_BEGIN = super::TIMER_END;
 	static const typename super::tid TIMER_ASYNC_SHUTDOWN = TIMER_BEGIN;
 	static const typename super::tid TIMER_END = TIMER_BEGIN + 5;
@@ -226,8 +226,23 @@ public:
 	///////////////////////////////////////////////////
 
 protected:
-	void force_shutdown() {this->dispatch_in_io_strand([this]() {if (link_status::FORCE_SHUTTING_DOWN != status) shutdown();});}
-	void graceful_shutdown() {this->dispatch_in_io_strand([this]() {_graceful_shutdown();});}
+	void force_shutdown() {if (link_status::FORCE_SHUTTING_DOWN != status) shutdown();}
+	void graceful_shutdown()
+	{
+		if (is_broken())
+			shutdown();
+		else if (!is_shutting_down())
+		{
+			status = link_status::GRACEFUL_SHUTTING_DOWN;
+
+			boost::system::error_code ec;
+			this->lowest_layer().shutdown(boost::asio::socket_base::shutdown_send, ec);
+			if (ec) //graceful shutdown is impossible
+				shutdown();
+			else
+				this->set_timer(TIMER_ASYNC_SHUTDOWN, 10, [this](typename super::tid id)->bool {return shutdown_handler(ASCS_GRACEFUL_SHUTDOWN_MAX_DURATION * 100);});
+		}
+	}
 
 	//used by ssl and websocket
 	void start_graceful_shutdown_monitoring()
@@ -289,23 +304,6 @@ private:
 #ifdef ASCS_SYNC_SEND
 	using super::do_direct_sync_send_msg;
 #endif
-
-	void _graceful_shutdown()
-	{
-		if (is_broken())
-			shutdown();
-		else if (!is_shutting_down())
-		{
-			status = link_status::GRACEFUL_SHUTTING_DOWN;
-
-			boost::system::error_code ec;
-			this->lowest_layer().shutdown(boost::asio::socket_base::shutdown_send, ec);
-			if (ec) //graceful shutdown is impossible
-				shutdown();
-			else
-				this->set_timer(TIMER_ASYNC_SHUTDOWN, 10, [this](typename super::tid id)->bool {return shutdown_handler(ASCS_GRACEFUL_SHUTDOWN_MAX_DURATION * 100);});
-		}
-	}
 
 	void shutdown()
 	{

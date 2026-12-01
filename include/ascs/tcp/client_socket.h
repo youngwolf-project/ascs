@@ -60,33 +60,21 @@ public:
 	bool is_reconnect() const {return need_reconnect;}
 
 	//if the connection is broken unexpectedly, generic_client_socket will try to reconnect to the server automatically (if need_reconnect is true).
-	//these functions are not thread safe, please note.
 	void disconnect(bool reconnect = false) {force_shutdown(reconnect);}
-	void force_shutdown(bool reconnect = false)
-	{
-		need_reconnect = reconnect;
-
-		if (reconnect && this->is_broken() && !this->started())
-			return this->start();
-		else if (super::link_status::FORCE_SHUTTING_DOWN != this->status)
-			this->show_info("client link:", "been shut down.");
-
-		super::force_shutdown();
-	}
-
-	//this function is not thread safe, please note.
+	void force_shutdown(bool reconnect = false) {need_reconnect = reconnect; this->dispatch_in_io_strand(ASCS_COPY_ALL_AND_THIS() {do_force_shutdown(reconnect);});}
 	void graceful_shutdown(bool reconnect = false)
 	{
 		need_reconnect = reconnect;
+		this->dispatch_in_io_strand(ASCS_COPY_ALL_AND_THIS() {
+			if (reconnect && this->is_broken() && !this->started())
+				return this->start();
+			else if (this->is_broken())
+				return do_force_shutdown(reconnect);
+			else if (!this->is_shutting_down())
+				this->show_info("client link:", "being shut down gracefully.");
 
-		if (reconnect && this->is_broken() && !this->started())
-			return this->start();
-		else if (this->is_broken())
-			return force_shutdown(reconnect);
-		else if (!this->is_shutting_down())
-			this->show_info("client link:", "being shut down gracefully.");
-
-		super::graceful_shutdown();
+			super::graceful_shutdown();
+		});
 	}
 
 protected:
@@ -193,6 +181,16 @@ private:
 		unified_out::info_out(ASCS_LLF " reconnecting abandoned.", this->id());
 		super::force_shutdown();
 		return false;
+	}
+
+	void do_force_shutdown(bool reconnect)
+	{
+		if (reconnect && this->is_broken() && !this->started())
+			return this->start();
+		else if (super::link_status::FORCE_SHUTTING_DOWN != this->status)
+			this->show_info("client link:", "been shut down.");
+
+		super::force_shutdown();
 	}
 
 private:
