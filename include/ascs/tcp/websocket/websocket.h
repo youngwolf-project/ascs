@@ -87,34 +87,31 @@ public:
 	using Socket::Socket;
 
 protected:
-	virtual void on_handshake(const boost::system::error_code& ec)
-	{
-		if (!ec)
-			this->show_info(nullptr, "handshake success.");
-		else
-			this->show_info(ec, nullptr, "handshake failed");
-	}
+	virtual void on_handshake(const boost::system::error_code& ec) {this->show_info_2(ec, nullptr, "handshake failed", "handshake success.");}
+	virtual void on_recv_error(const boost::system::error_code& ec) {this->stop_graceful_shutdown_monitoring(); Socket::on_recv_error(ec);}
 
 	void shutdown_websocket()
 	{
 		this->status = Socket::GRACEFUL_SHUTTING_DOWN;
-		this->dispatch_in_io_strand([this]() {
-			this->show_info("websocket link:", "been shutting down.");
-			this->start_graceful_shutdown_monitoring();
-			this->next_layer().async_close(boost::beast::websocket::close_code::normal, this->track_async_call([this](const boost::system::error_code& ec) {
-				this->stop_graceful_shutdown_monitoring();
-				if (ec)
-					this->show_info(ec, "websocket link", "async shutdown failed");
-			}));
-		});
+		this->show_info("websocket link:", "been shutting down.");
+		this->start_graceful_shutdown_monitoring();
+		//cannot cancel/close the lowest layer directly as ascs::ssl does, please note.
+		//boost::system::error_code ec;
+		//this->next_layer().lowest_layer().cancel(ec);
+		//if (boost::asio::error::operation_not_supported == ec)
+		//	this->next_layer().lowest_layer().close(ec);
+		this->next_layer().async_close(boost::beast::websocket::close_code::normal,
+			this->track_async_call([this](const boost::system::error_code& ec) {this->show_error_info(ec, "websocket link", "async shutdown failed");}));
 	}
 };
 
-template<typename Packer, typename Unpacker, typename Matrix = i_matrix, typename Socket = boost::beast::tcp_stream, template<typename> class LowestLayerGetter = lowest_layer_getter,
+template<typename Packer, typename Unpacker, typename Matrix = i_matrix, typename Socket = boost::beast::tcp_stream,
+	template<typename> class LowestLayerGetter = lowest_layer_getter,
 	template<typename> class InQueue = ASCS_INPUT_QUEUE, template<typename...> class InContainer = ASCS_INPUT_CONTAINER,
 	template<typename> class OutQueue = ASCS_OUTPUT_QUEUE, template<typename...> class OutContainer = ASCS_OUTPUT_CONTAINER,
 	template<typename, typename> class ReaderWriter = reader_writer>
-class client_socket_base : public socket<tcp::client_socket_base<Packer, Unpacker, Matrix, stream<Socket, LowestLayerGetter>, InQueue, InContainer, OutQueue, OutContainer, ReaderWriter>>
+class client_socket_base : public socket<tcp::client_socket_base<Packer, Unpacker, Matrix, stream<Socket, LowestLayerGetter>,
+	InQueue, InContainer, OutQueue, OutContainer, ReaderWriter>>
 {
 private:
 	typedef socket<tcp::client_socket_base<Packer, Unpacker, Matrix, stream<Socket, LowestLayerGetter>, InQueue, InContainer, OutQueue, OutContainer, ReaderWriter>> super;
@@ -125,22 +122,22 @@ public:
 	virtual const char* type_name() const {return "websocket (client endpoint)";}
 	virtual int type_id() const {return 7;}
 
-	//these functions are not thread safe, please note.
 	void disconnect(bool reconnect = false) {force_shutdown(reconnect);}
 	void force_shutdown(bool reconnect = false) {graceful_shutdown(reconnect);}
 	void graceful_shutdown(bool reconnect = false)
 	{
-		if (this->is_ready())
-		{
+		this->dispatch_in_io_strand(ASCS_COPY_ALL_AND_THIS() {
+			if (!this->is_ready())
+				return super::force_shutdown(reconnect);
+
 			this->set_reconnect(reconnect);
 			shutdown_websocket();
-		}
-		else
-			super::force_shutdown(reconnect);
+		});
 	}
 
 protected:
-	virtual void on_unpack_error() {unified_out::info_out(ASCS_LLF " can not unpack msg.", this->id()); this->unpacker()->dump_left_data(); force_shutdown(this->is_reconnect());}
+	virtual void on_unpack_error()
+		{unified_out::info_out(ASCS_LLF " can not unpack msg.", this->id()); this->unpacker()->dump_left_data(); force_shutdown(this->is_reconnect());}
 
 	virtual void connect_handler(const boost::system::error_code& ec) //intercept tcp::client_socket_base::connect_handler
 	{
@@ -165,7 +162,8 @@ protected:
 		// Provide the value of the Host HTTP header during the WebSocket handshake.
 		// See https://tools.ietf.org/html/rfc7230#section-5.4
 		// Perform the websocket handshake
-		this->next_layer().async_handshake(this->endpoint_to_string(this->get_server_addr()), "/", this->track_async_call([this](const boost::system::error_code& ec) {handle_handshake(ec);}));
+		this->next_layer().async_handshake(this->endpoint_to_string(this->get_server_addr()), "/",
+			this->track_async_call([this](const boost::system::error_code& ec) {handle_handshake(ec);}));
 	}
 
 private:
@@ -178,11 +176,13 @@ private:
 	using super::shutdown_websocket;
 };
 
-template<typename Packer, typename Unpacker, typename Server = tcp::i_server, typename Socket = boost::beast::tcp_stream, template<typename> class LowestLayerGetter = lowest_layer_getter,
+template<typename Packer, typename Unpacker, typename Server = tcp::i_server, typename Socket = boost::beast::tcp_stream,
+	template<typename> class LowestLayerGetter = lowest_layer_getter,
 	template<typename> class InQueue = ASCS_INPUT_QUEUE, template<typename...> class InContainer = ASCS_INPUT_CONTAINER,
 	template<typename> class OutQueue = ASCS_OUTPUT_QUEUE, template<typename...> class OutContainer = ASCS_OUTPUT_CONTAINER,
 	template<typename, typename> class ReaderWriter = reader_writer>
-class server_socket_base : public socket<tcp::server_socket_base<Packer, Unpacker, Server, stream<Socket, LowestLayerGetter>, InQueue, InContainer, OutQueue, OutContainer, ReaderWriter>>
+class server_socket_base : public socket<tcp::server_socket_base<Packer, Unpacker, Server, stream<Socket, LowestLayerGetter>,
+	InQueue, InContainer, OutQueue, OutContainer, ReaderWriter>>
 {
 private:
 	typedef socket<tcp::server_socket_base<Packer, Unpacker, Server, stream<Socket, LowestLayerGetter>, InQueue, InContainer, OutQueue, OutContainer, ReaderWriter>> super;
@@ -193,10 +193,9 @@ public:
 	virtual const char* type_name() const {return "websocket (server endpoint)";}
 	virtual int type_id() const {return 8;}
 
-	//these functions are not thread safe, please note.
 	void disconnect() {force_shutdown();}
 	void force_shutdown() {graceful_shutdown();}
-	void graceful_shutdown() {if (this->is_ready()) shutdown_websocket(); else super::force_shutdown();}
+	void graceful_shutdown() {this->dispatch_in_io_strand([this]() {if (this->is_ready()) shutdown_websocket(); else super::force_shutdown();});}
 
 protected:
 	virtual bool do_start() //intercept tcp::server_socket_base::do_start (to add handshake)
