@@ -60,33 +60,21 @@ public:
 	bool is_reconnect() const {return need_reconnect;}
 
 	//if the connection is broken unexpectedly, generic_client_socket will try to reconnect to the server automatically (if need_reconnect is true).
-	//these functions are not thread safe, please note.
 	void disconnect(bool reconnect = false) {force_shutdown(reconnect);}
-	void force_shutdown(bool reconnect = false)
-	{
-		need_reconnect = reconnect;
-
-		if (reconnect && this->is_broken() && !this->started())
-			return this->start();
-		else if (super::link_status::FORCE_SHUTTING_DOWN != this->status)
-			this->show_info("client link:", "been shut down.");
-
-		super::force_shutdown();
-	}
-
-	//this function is not thread safe, please note.
+	void force_shutdown(bool reconnect = false) {need_reconnect = reconnect; this->dispatch_in_io_strand(ASCS_COPY_ALL_AND_THIS() {do_force_shutdown(reconnect);});}
 	void graceful_shutdown(bool reconnect = false)
 	{
 		need_reconnect = reconnect;
+		this->dispatch_in_io_strand(ASCS_COPY_ALL_AND_THIS() {
+			if (reconnect && this->is_broken() && !this->started())
+				return this->start();
+			else if (this->is_broken())
+				return do_force_shutdown(reconnect);
+			else if (!this->is_shutting_down())
+				this->show_info("client link:", "being shut down gracefully.");
 
-		if (reconnect && this->is_broken() && !this->started())
-			return this->start();
-		else if (this->is_broken())
-			return force_shutdown(reconnect);
-		else if (!this->is_shutting_down())
-			this->show_info("client link:", "being shut down gracefully.");
-
-		super::graceful_shutdown();
+			super::graceful_shutdown();
+		});
 	}
 
 protected:
@@ -127,7 +115,8 @@ protected:
 	//after how much time (ms), generic_client_socket will try to reconnect the server, negative value means give up.
 	virtual int prepare_reconnect(const asio::error_code& ec) {return ASCS_RECONNECT_INTERVAL;}
 	virtual void on_connect() {unified_out::info_out(ASCS_LLF " connecting success.", this->id());}
-	virtual void on_unpack_error() {unified_out::info_out(ASCS_LLF " can not unpack msg.", this->id()); this->unpacker()->dump_left_data(); force_shutdown(need_reconnect);}
+	virtual void on_unpack_error()
+		{unified_out::info_out(ASCS_LLF " can not unpack msg.", this->id()); this->unpacker()->dump_left_data(); force_shutdown(need_reconnect);}
 	virtual void on_recv_error(const asio::error_code& ec) {this->show_info(ec, "client link:", "broken/been shut down"); force_shutdown(need_reconnect);}
 	virtual void on_async_shutdown_error() {force_shutdown(need_reconnect);}
 	virtual bool on_heartbeat_error() {this->show_info("client link:", "broke unexpectedly."); force_shutdown(need_reconnect); return false;}
@@ -194,6 +183,16 @@ private:
 		return false;
 	}
 
+	void do_force_shutdown(bool reconnect)
+	{
+		if (reconnect && this->is_broken() && !this->started())
+			return this->start();
+		else if (super::link_status::FORCE_SHUTTING_DOWN != this->status)
+			this->show_info("client link:", "been shut down.");
+
+		super::force_shutdown();
+	}
+
 private:
 	bool need_reconnect{ASCS_RECONNECT};
 	typename Family::endpoint local_addr, server_addr;
@@ -224,7 +223,8 @@ public:
 
 	using super::set_server_addr;
 #ifdef _WIN32
-	bool set_server_addr(unsigned short port, const std::string& ip = ASCS_SERVER_IP) {return set_addr(port, ip.empty() ? ASCS_SERVER_IP : ip, &super::set_server_addr, this);}
+	bool set_server_addr(unsigned short port, const std::string& ip = ASCS_SERVER_IP)
+		{return set_addr(port, ip.empty() ? ASCS_SERVER_IP : ip, &super::set_server_addr, this);}
 #else
 	bool set_server_addr(unsigned short port, const std::string& ip = ASCS_SERVER_IP) {return set_addr(port, ip, &super::set_server_addr, this);}
 #endif
@@ -252,7 +252,8 @@ template<typename Packer, typename Unpacker, typename Matrix = i_matrix,
 	template<typename> class InQueue = ASCS_INPUT_QUEUE, template<typename...> class InContainer = ASCS_INPUT_CONTAINER,
 	template<typename> class OutQueue = ASCS_OUTPUT_QUEUE, template<typename...> class OutContainer = ASCS_OUTPUT_CONTAINER,
 	template<typename, typename> class ReaderWriter = reader_writer>
-class unix_client_socket_base : public generic_client_socket<socket_base<asio::local::stream_protocol::socket, Packer, Unpacker, InQueue, InContainer, OutQueue, OutContainer, ReaderWriter>, Matrix, asio::local::stream_protocol>
+class unix_client_socket_base : public generic_client_socket<socket_base<asio::local::stream_protocol::socket, Packer, Unpacker,
+	InQueue, InContainer, OutQueue, OutContainer, ReaderWriter>, Matrix, asio::local::stream_protocol>
 {
 private:
 	typedef asio::local::stream_protocol Family;
