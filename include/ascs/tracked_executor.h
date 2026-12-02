@@ -23,6 +23,7 @@ namespace ascs
 class async_call_tracker
 {
 protected:
+	long get_aci_ref() const {return aci.use_count();} //how many async task is performing
 	bool is_async_calling() const {return aci.use_count() > 1;}
 	bool is_last_async_call() const {return aci.use_count() <= 2;} //can only be called in callbacks
 	inline void set_async_calling(bool) {}
@@ -51,6 +52,7 @@ protected:
 	dummy_async_call_tracker() = default;
 	~dummy_async_call_tracker() = default;
 
+	inline constexpr long get_aci_ref() const {return -1;} //na
 	inline constexpr bool is_async_calling() const {return aci;}
 	inline constexpr bool is_last_async_call() const {return true;}
 	inline void set_async_calling(bool value) {aci = value;}

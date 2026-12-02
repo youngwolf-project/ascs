@@ -56,15 +56,17 @@ public:
 		unsigned char seq = -1;
 		timer_status status{TIMER_CREATED};
 		unsigned interval_ms{0};
-		mutable std::mutex mutex;
 		timer_type timer;
 		handler_with_tid handler; //return true from handler to continue the timer, or the timer will stop
+		//we don't need to track this handler, for example: this->set_timer(..., this->track_async_call([this](typename super::tid id)->bool {...})),
+		//this->set_timer(..., [this](typename super::tid id)->bool {...}) is enough.
+		mutable std::mutex mutex;
 
 		timer_info(tid id_, boost::asio::io_context& io_context_) : id(id_), timer(io_context_) {}
-		inline bool operator==(const timer_info& other) const {return other == id;}
-		inline bool operator!=(const timer_info& other) const {return other != id;}
 		inline bool operator==(tid id_) const {return id == id_;}
 		inline bool operator!=(tid id_) const {return id != id_;}
+		inline bool operator==(const timer_info& other) const {return other == id;}
+		inline bool operator!=(const timer_info& other) const {return other != id;}
 		friend inline bool operator==(tid id, const timer_info& other) {return other == id;}
 		friend inline bool operator!=(tid id, const timer_info& other) {return other != id;}
 	};
@@ -130,7 +132,8 @@ public:
 	}
 	bool change_timer_status(tid id, typename timer_info::timer_status status) {return change_timer(id, [=](timer_info* ti) {return ti->status = status, true;});}
 	bool change_timer_interval(tid id, unsigned interval) {return change_timer(id, [=](timer_info* ti) {return ti->interval_ms = interval, true;});}
-	template<typename T> bool change_timer_handler(tid id, T&& handler) {return change_timer(id, [&](timer_info* ti) {return ti->handler = std::forward<T>(handler), true;});}
+	template<typename T>
+	bool change_timer_handler(tid id, T&& handler) {return change_timer(id, [&](timer_info* ti) {return ti->handler = std::forward<T>(handler), true;});}
 
 	timer_cinfo* find_timer(tid id) const
 	{
@@ -199,7 +202,7 @@ private:
 			}
 			else
 			{
-				auto handler = ti.handler; //in case the handler is changed in the execution of the handler (for example, via set_timer)
+				auto handler(std::move(ti.handler)); //in case the handler is changed during the execution of the handler (for example, via set_timer)
 				lock.unlock();
 				auto re = handler(ti.id);
 				lock.lock();
@@ -208,12 +211,12 @@ private:
 				if (prev_seq != ti.seq || timer_info::TIMER_STARTED != ti.status)
 					;
 				else if (!re)
-				{
 					ti.status = timer_info::TIMER_CANCELED;
-					ti.handler = nullptr;
-				}
 				else
 				{
+					if (!ti.handler) //restore the handler if it's not set during the execution of the handler (for example, via set_timer)
+						handler.swap(ti.handler);
+
 #ifdef ASCS_ALIGNED_TIMER
 					auto elapsed_ms = (unsigned) std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now() - begin_time).count();
 					if (elapsed_ms > ti.interval_ms)
