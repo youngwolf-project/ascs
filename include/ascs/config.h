@@ -636,7 +636,7 @@
  *
  * ENHANCEMENTS:
  * Support strict heartbeat sending, see macro ASCS_ALWAYS_SEND_HEARTBEAT for more details.
- * Add socket_exist interface to i_matrix, it calls object_pool::exist to check the existence of a socket by an given id.
+ * Add socket_exist interface to i_matrix, it calls object_pool::exist to check the existence of a socket by a given id.
  * Add following 3 interfaces to i_unpacker as i_packer did (the default implementation is meaningless as i_packer, just satisfy compilers):
  *  virtual char* raw_data(msg_type& msg) const
  *  virtual const char* raw_data(msg_ctype& msg) const
@@ -1078,9 +1078,8 @@ static_assert(ASCS_MAX_OBJECT_NUM > 0, "object capacity must be bigger than zero
 #if !defined(ASCS_REUSE_OBJECT) && !defined(ASCS_RESTORE_OBJECT)
 	#ifndef ASCS_FREE_OBJECT_INTERVAL
 	#define ASCS_FREE_OBJECT_INTERVAL	60 //seconds
-	#elif ASCS_FREE_OBJECT_INTERVAL <= 0
-		#error free object interval must be bigger than zero.
 	#endif
+	static_assert(ASCS_FREE_OBJECT_INTERVAL > 0, "free object interval must be bigger than zero.");
 #endif
 
 //define ASCS_CLEAR_OBJECT_INTERVAL macro to let object_pool invoke clear_obsoleted_object() automatically and periodically
@@ -1088,8 +1087,8 @@ static_assert(ASCS_MAX_OBJECT_NUM > 0, "object capacity must be bigger than zero
 //is recommended for long-term connection system, but for short-term connection system, you are recommended to open this feature.
 //you must define this macro as a value, not just define it, the value means the interval, unit is second
 //#define ASCS_CLEAR_OBJECT_INTERVAL		60 //seconds
-#if defined(ASCS_CLEAR_OBJECT_INTERVAL) && ASCS_CLEAR_OBJECT_INTERVAL <= 0
-	#error clear object interval must be bigger than zero.
+#ifdef ASCS_CLEAR_OBJECT_INTERVAL
+	static_assert(ASCS_CLEAR_OBJECT_INTERVAL > 0, "clear object interval must be bigger than zero.");
 #endif
 
 //IO thread number

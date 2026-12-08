@@ -35,9 +35,9 @@ public:
 	static const tid TIMER_END = TIMER_BEGIN + 10;
 
 protected:
-	socket(boost::asio::io_context& io_context_) : super(io_context_), next_layer_(io_context_), rw_strand(io_context_), dis_strand(io_context_) {}
-	template<typename Arg> socket(boost::asio::io_context& io_context_, Arg&& arg) :
-		super(io_context_), next_layer_(io_context_, std::forward<Arg>(arg)), rw_strand(io_context_), dis_strand(io_context_) {}
+	socket(boost::asio::io_context& io_context) : super(io_context), next_layer_(io_context), rw_strand(io_context), dis_strand(io_context) {}
+	template<typename Arg> socket(boost::asio::io_context& io_context, Arg&& arg) :
+		super(io_context), next_layer_(io_context, std::forward<Arg>(arg)), rw_strand(io_context), dis_strand(io_context) {}
 
 	//guarantee no operations (include asynchronous operations) be performed on this socket during call following reset_next_layer functions.
 #if BOOST_ASIO_VERSION < 101100
@@ -85,27 +85,24 @@ protected:
 		recv_buffer.clear();
 	}
 
-#define ASCS_STRAND_QUALIFIER
-#if BOOST_ASIO_VERSION >= 101100
-#undef ASCS_STRAND_QUALIFIER
-#define ASCS_STRAND_QUALIFIER const
-	template<typename F> void defer_in_io_strand(F&& handler) ASCS_STRAND_QUALIFIER {defer_strand(rw_strand, std::forward<F>(handler));}
-	template<typename F> void defer_in_dis_strand(F&& handler) ASCS_STRAND_QUALIFIER {defer_strand(dis_strand, std::forward<F>(handler));}
-#endif
-
-	template<typename F> auto make_io_strand_handler(F&& handler) ASCS_STRAND_QUALIFIER
-		-> decltype(make_strand_handler(std::declval<ASCS_STRAND_QUALIFIER boost::asio::io_context::strand&>(), track_async_call(std::forward<F>(handler))))
+	//please don't track these handlers, ascs will do it for you
+	template<typename F> auto make_io_strand_handler(F&& handler) STRAND_QUALIFIER
+		-> decltype(make_strand_handler(std::declval<STRAND_QUALIFIER boost::asio::io_context::strand&>(), track_async_call(std::forward<F>(handler))))
 		{return make_strand_handler(rw_strand, track_async_call(std::forward<F>(handler)));}
 
+	//please don't track these handlers, ascs will do it for you
+#if BOOST_ASIO_VERSION >= 101100
+	template<typename F> void defer_in_io_strand(F&& handler) STRAND_QUALIFIER {defer_strand(rw_strand, std::forward<F>(handler));}
+	template<typename F> void defer_in_dis_strand(F&& handler) STRAND_QUALIFIER {defer_strand(dis_strand, std::forward<F>(handler));}
+#endif
 	//execute in the IO strand -- rw_strand
-	template<typename F> void post_in_io_strand(F&& handler) ASCS_STRAND_QUALIFIER {post_strand(rw_strand, std::forward<F>(handler));}
+	template<typename F> void post_in_io_strand(F&& handler) STRAND_QUALIFIER {post_strand(rw_strand, std::forward<F>(handler));}
 	//execute in the IO strand -- rw_strand, or current thead, use it carefully
-	template<typename F> void dispatch_in_io_strand(F&& handler) ASCS_STRAND_QUALIFIER {dispatch_strand(rw_strand, std::forward<F>(handler));}
-
+	template<typename F> void dispatch_in_io_strand(F&& handler) STRAND_QUALIFIER {dispatch_strand(rw_strand, std::forward<F>(handler));}
 	//execute in the dispatch strand -- dis_strand
-	template<typename F> void post_in_dis_strand(F&& handler) ASCS_STRAND_QUALIFIER {post_strand(dis_strand, std::forward<F>(handler));}
+	template<typename F> void post_in_dis_strand(F&& handler) STRAND_QUALIFIER {post_strand(dis_strand, std::forward<F>(handler));}
 	//execute in the dispatch strand -- dis_strand, or current thead, use it carefully
-	template<typename F> void dispatch_in_dis_strand(F&& handler) ASCS_STRAND_QUALIFIER {dispatch_strand(dis_strand, std::forward<F>(handler));}
+	template<typename F> void dispatch_in_dis_strand(F&& handler) STRAND_QUALIFIER {dispatch_strand(dis_strand, std::forward<F>(handler));}
 
 public:
 #ifdef ASCS_SYNC_SEND

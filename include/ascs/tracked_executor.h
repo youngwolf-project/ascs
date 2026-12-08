@@ -36,9 +36,14 @@ protected:
 	{
 		std::shared_ptr<char> aci;
 		F handler;
-		template<typename... Args> auto operator()(Args&&... args) -> decltype(handler(std::forward<Args>(args)...)) {return handler(std::forward<Args>(args)...);}
+
+		template<typename... Args>
+		auto operator()(Args&&... args) -> decltype(handler(std::forward<Args>(args)...)) {return handler(std::forward<Args>(args)...);}
+		template<typename... Args>
+		auto operator()(Args&&... args) const -> decltype(handler(std::forward<Args>(args)...)) {return handler(std::forward<Args>(args)...);}
 	};
-	template<typename F> track_forwarder<F> track_async_call(F&& handler) const {return {aci, std::forward<F>(handler)};}
+	template<typename F> track_forwarder<typename std::decay<F>::type>
+	track_async_call(F&& handler) const {return track_forwarder<typename std::decay<F>::type>{aci, std::forward<F>(handler)};}
 #endif
 
 private:

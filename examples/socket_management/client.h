@@ -13,7 +13,7 @@ public:
 class my_client_socket : public client_socket_base<ASCS_DEFAULT_PACKER, ASCS_DEFAULT_UNPACKER, my_matrix>
 {
 public:
-	my_client_socket(my_matrix& matrix_) : client_socket_base(matrix_)
+	my_client_socket(my_matrix& matrix) : client_socket_base(matrix)
 	{
 #if 3 == PACKER_UNPACKER_TYPE
 		std::dynamic_pointer_cast<ASCS_DEFAULT_PACKER>(packer())->prefix_suffix("", "\n");

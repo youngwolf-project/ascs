@@ -85,7 +85,7 @@ TCP_SEND_MSG_CALL_SWITCH(FUNNAME, bool)
 class echo_socket : public client_socket
 {
 public:
-	echo_socket(i_matrix& matrix_) : client_socket(matrix_), recv_bytes(0), recv_index(0)
+	echo_socket(i_matrix& matrix) : client_socket(matrix), recv_bytes(0), recv_index(0)
 	{
 #if 3 == PACKER_UNPACKER_TYPE
 		std::dynamic_pointer_cast<ASCS_DEFAULT_PACKER>(packer())->prefix_suffix("begin", "end");

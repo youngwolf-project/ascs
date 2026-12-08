@@ -32,7 +32,7 @@ private:
 	typedef socket4<Socket, Family, Packer, Unpacker, udp_msg, InQueue, InContainer, OutQueue, OutContainer> super;
 
 protected:
-	generic_socket(boost::asio::io_context& io_context_) : super(io_context_), matrix(nullptr) {}
+	generic_socket(boost::asio::io_context& io_context) : super(io_context), matrix(nullptr) {}
 	generic_socket(Matrix& matrix_) : super(matrix_.get_service_pump()), matrix(&matrix_) {}
 	~generic_socket() {this->clear_io_context_refs();}
 
@@ -258,8 +258,8 @@ private:
 	// 2. use this->post or this->set_timer to emit an async event, then in the callback.
 	//otherwise, you must protect them to not be called with reset and on_close simultaneously
 	//actually, you're recommended to not use them, use add_socket instead.
-	virtual void attach_io_context(boost::asio::io_context& io_context_, unsigned refs) {if (nullptr != matrix) matrix->get_service_pump().assign_io_context(io_context_, refs);}
-	virtual void detach_io_context(boost::asio::io_context& io_context_, unsigned refs) {if (nullptr != matrix) matrix->get_service_pump().return_io_context(io_context_, refs);}
+	virtual void attach_io_context(boost::asio::io_context& io_context, unsigned refs) {if (nullptr != matrix) matrix->get_service_pump().assign_io_context(io_context, refs);}
+	virtual void detach_io_context(boost::asio::io_context& io_context, unsigned refs) {if (nullptr != matrix) matrix->get_service_pump().return_io_context(io_context, refs);}
 
 	virtual void do_recv_msg()
 	{

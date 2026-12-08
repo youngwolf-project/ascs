@@ -158,6 +158,13 @@ public:
 	msg_type pack_msg(const std::string& str, bool native = false) {return pack_msg(str.data(), str.size(), native);}
 	bool pack_msg(msg_ctype& msg, container_type& msg_can) {return pack_msg(msg_type(msg), msg_can);}
 	bool pack_msg(msg_ctype& msg1, msg_ctype& msg2, container_type& msg_can) {return pack_msg(msg_type(msg1), msg_type(msg2), msg_can);}
+
+	//utilities, let you use packers as you do in st_asio_wrapper if you upgrade your c/s framework from st_asio_wrapper to ascs.
+	bool pack_heartbeat(msg_type& msg) {msg = pack_heartbeat(); return !msg.empty();}
+	bool pack_msg(msg_type& msg, const char* const pstr[], const size_t len[], size_t num, bool native = false)
+		{msg = pack_msg(pstr, len, num, native); return !msg.empty();}
+	bool pack_msg(msg_type& msg, const char* pstr, size_t len, bool native = false) {return pack_msg(msg, &pstr, &len, 1, native);}
+	bool pack_msg(msg_type& msg, const std::string& str, bool native = false) {return pack_msg(msg, str.data(), str.size(), native);}
 };
 //packer concept
 

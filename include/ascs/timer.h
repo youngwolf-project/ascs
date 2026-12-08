@@ -58,11 +58,11 @@ public:
 		unsigned interval_ms{0};
 		timer_type timer;
 		handler_with_tid handler; //return true from handler to continue the timer, or the timer will stop
-		//we don't need to track this handler, for example: this->set_timer(..., this->track_async_call([this](typename super::tid id)->bool {...})),
+		//please don't track this handler, for example: this->set_timer(..., this->track_async_call([this](typename super::tid id)->bool {...})),
 		//this->set_timer(..., [this](typename super::tid id)->bool {...}) is enough.
 		mutable std::mutex mutex;
 
-		timer_info(tid id_, boost::asio::io_context& io_context_) : id(id_), timer(io_context_) {}
+		timer_info(tid id_, boost::asio::io_context& io_context) : id(id_), timer(io_context) {}
 		inline bool operator==(tid id_) const {return id == id_;}
 		inline bool operator!=(tid id_) const {return id != id_;}
 		inline bool operator==(const timer_info& other) const {return other == id;}
@@ -72,27 +72,8 @@ public:
 	};
 	typedef const timer_info timer_cinfo;
 
-	using Executor::Executor;
+	timer(boost::asio::io_context& io_context_) : Executor(io_context_), io_context(io_context_) {}
 	~timer() {stop_all_timer();}
-
-	unsigned get_io_context_refs() const {return io_context_refs;}
-	void add_io_context_refs(unsigned count)
-	{
-		if (count > 0)
-		{
-			io_context_refs += count;
-			attach_io_context(io_context_, count);
-		}
-	}
-	void sub_io_context_refs(unsigned count)
-	{
-		if (count > 0 && io_context_refs >= count)
-		{
-			io_context_refs -= count;
-			detach_io_context(io_context_, count);
-		}
-	}
-	void clear_io_context_refs() {sub_io_context_refs(io_context_refs);}
 
 	template<typename T> bool create_or_update_timer(tid id, unsigned interval, T&& handler, bool start = false)
 	{
@@ -102,7 +83,7 @@ public:
 			auto iter = std::find(std::begin(timer_can), std::end(timer_can), id);
 			if (iter == std::end(timer_can))
 			{
-				try {timer_can.emplace_back(id, io_context_); ti = &timer_can.back();}
+				try {timer_can.emplace_back(id, io_context); ti = &timer_can.back();}
 				catch (const std::exception& e) {unified_out::error_out("cannot create timer %d (%s)", id, e.what()); return false;}
 			}
 			else
@@ -163,11 +144,6 @@ public:
 	DO_SOMETHING_TO_ALL_MUTEX(timer_can, timer_can_mutex, std::lock_guard<std::mutex>)
 	DO_SOMETHING_TO_ONE_MUTEX(timer_can, timer_can_mutex, std::lock_guard<std::mutex>)
 
-protected:
-	void reset_io_context_refs() {if (0 == io_context_refs) add_io_context_refs(1);}
-	virtual void attach_io_context(boost::asio::io_context& io_context_, unsigned refs) {}
-	virtual void detach_io_context(boost::asio::io_context& io_context_, unsigned refs) {}
-
 private:
 	timer_info* find_timer(tid id) {return const_cast<timer_info*>(static_cast<const timer*>(this)->find_timer(id));}
 
@@ -191,8 +167,7 @@ private:
 			auto begin_time = std::chrono::system_clock::now();
 #endif
 			std::unique_lock<std::mutex> lock(ti.mutex);
-			//the same timer is started again, or
-			//the timer has been stopped, which means stop_timer can also invalidate cumulative timer callbacks
+			//the same timer is started again, or been stopped, which means stop_timer can also invalidate cumulative timer callbacks
 			if (prev_seq != ti.seq || timer_info::TIMER_STARTED != ti.status)
 				;
 			else if (ec || !ti.handler)
@@ -250,8 +225,7 @@ private:
 	container_type timer_can;
 	mutable std::mutex timer_can_mutex;
 
-	using Executor::io_context_;
-	unsigned io_context_refs{1};
+	boost::asio::io_context& io_context;
 };
 
 } //namespace
