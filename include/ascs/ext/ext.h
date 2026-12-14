@@ -48,6 +48,8 @@ namespace ascs { namespace ext {
 class string_buffer : public std::string, public i_buffer
 {
 public:
+	using std::string::string;
+
 	virtual bool empty() const {return std::string::empty();}
 	virtual size_t size() const {return std::string::size();}
 	virtual const char* data() const {return std::string::data();}
@@ -65,11 +67,9 @@ public:
 	explicit basic_buffer(size_t len) {resize(len);}
 	basic_buffer(int len) noexcept {if (len > 0) resize((size_t) len);}
 	basic_buffer(size_t count, char c) {append(count, c);}
-	basic_buffer(char* buff) {operator+=(buff);}
 	basic_buffer(const char* buff) {operator+=(buff);}
 	basic_buffer(const char* buff, size_t len) {append(buff, len);}
 	template<size_t size> basic_buffer(char(&buff)[size], size_t len) {append(buff, len);}
-	template<size_t size> basic_buffer(const char(&buff)[size], size_t len) {append(buff, len);}
 	basic_buffer(std::initializer_list<char> ilist) noexcept {operator+=(ilist);}
 	basic_buffer(const basic_buffer& other) noexcept {append(other);}
 	basic_buffer(basic_buffer&& other) noexcept {do_attach(other.buff, other.len, other.cap); other.do_detach();}
@@ -82,7 +82,6 @@ public:
 	}
 
 	inline basic_buffer& operator=(char c) noexcept {resize(0); return operator+=(c);}
-	inline basic_buffer& operator=(char* buff) {resize(0); return operator+=(buff);}
 	inline basic_buffer& operator=(const char* buff) {resize(0); return operator+=(buff);}
 	inline basic_buffer& operator=(std::initializer_list<char> ilist) {resize(0); return operator+=(ilist);}
 	inline basic_buffer& operator=(const basic_buffer& other) noexcept {resize(0); return operator+=(other);}
@@ -90,7 +89,6 @@ public:
 	template<typename Buff> inline basic_buffer& operator=(const Buff& other) {resize(0); return operator+=(other);}
 
 	inline basic_buffer& operator+=(char c) {return append(c);}
-	inline basic_buffer& operator+=(char* buff) {return append(buff);}
 	inline basic_buffer& operator+=(const char* buff) {return append(buff);}
 	inline basic_buffer& operator+=(std::initializer_list<char> ilist) {return append(ilist);}
 	template<typename Buff> inline basic_buffer& operator+=(const Buff& other) {return append(other);}
@@ -112,7 +110,6 @@ public:
 
 		return *this;
 	}
-	basic_buffer& append(char* buff) {return append((const char*) buff);}
 	basic_buffer& append(const char* buff) {return append(buff, strlen(buff));}
 	basic_buffer& append(const char* _buff, size_t _len)
 	{
@@ -131,7 +128,6 @@ public:
 		return *this;
 	}
 	template<size_t size> basic_buffer& append(char(&buff)[size], size_t len) {return append((const char*) buff, std::min(size, len));}
-	template<size_t size> basic_buffer& append(const char(&buff)[size], size_t len) {return append((const char*) buff, std::min(size, len));}
 	basic_buffer& append(std::initializer_list<char> ilist) {return append(std::begin(ilist), ilist.size());}
 	template<typename Buff> basic_buffer& append(const Buff& other) {return append(other.data(), other.size());}
 

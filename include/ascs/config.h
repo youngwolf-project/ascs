@@ -877,16 +877,63 @@
  *
  * SPECIAL ATTENTION (incompatible with old editions):
  * Macro ASCS_CAN_EMPTY_NOT_SAFE and ASCS_ARBITRARY_SEND are removed, then your queue must provide 'is_empty' function.
+ * ascs::list is removed, use std::list instead.
  *
  * HIGHLIGHT:
+ * Make timer thread safe.
+ * Add demo callback to demonstrate the usage of callbacks.
  *
  * FIX:
+ * Fix CRT check, CPP lib check and target platform check.
+ * Fix warnings from make in MSYS2.
+ * Fix race condition (for ssl).
  *
  * ENHANCEMENTS:
+ * Make timer thread safe.
+ * Add demo callback to demonstrate the usage of callbacks.
+ * Add support of binding operation for Unix Domain Socket.
+ * Simplify the check of LP64 platform.
+ * Performance optimization (by constexpr if statement and reducing type erasure).
+ * Eliminate the delay of the first TCP connecting.
  *
  * DELETION:
  * Delete macro ASCS_CAN_EMPTY_NOT_SAFE and ASCS_ARBITRARY_SEND, then your queue must provide 'is_empty' function,
  *  see queue::is_empty in container.h for more details.
+ *
+ * REFACTORING:
+ *
+ * REPLACEMENTS:
+ * ascs::list is removed, use std::list instead.
+ *
+ * ===============================================================
+ * 2027.1.1		version 1.9.0
+ *
+ * SPECIAL ATTENTION (incompatible with old editions):
+ * The overload of direct_(sync_)send_msg that takes a container has been renamed to direct_(sync_)send_msgs.
+ * Interface i_packer been changed from:
+ *  virtual bool pack_msg(msg_type&& msg, container_type& msg_can);
+ *  virtual bool pack_msg(msg_type&& msg1, msg_type&& msg2, container_type& msg_can);
+ *  virtual bool pack_msg(container_type& in, container_type& out);
+ * to:
+ *  virtual bool pack_msg(container_type& in_out, bool native = false);
+ *
+ * HIGHLIGHT:
+ * Support fixed size arrays in (sync_)(safe_)send_(native_)msg, (safe_)broadcast_(native_)msg series functions.
+ * Supplement many overloads to direct_(sync_)send_msg(s), (sync_)(safe_)send_(native_)msg, (safe_)broadcast_(native_)msg series functions,
+ *  now any object that provides functions 'const char* data() const', 'size_t size() const' and 'bool empty() const' can be used in the latter
+ *  two series functions, it can also be used in direct_(sync_)send_msg(s) if its type is msg_type (defined by your packer) or your msg_type 
+ *  can be constructed by '(const char*, size_t)', but the latter will done by memory replicaton, please note.
+ *  if your msg already packed in an object, try to send it via direct_(sync_)send_msg(s), if compilation error occur, use
+ *  (sync_)(safe_)send_native_msg or (safe_)broadcast_native_msg series functions, but your msg will be copied into ascs, please note.
+ *
+ * FIX:
+ * Fix core dump if i_service destruct without call stop_service for it.
+ *
+ * ENHANCEMENTS:
+ * Reduce type erasure (performance optimization).
+ * Avoid timer handler replication.
+ *
+ * DELETION:
  *
  * REFACTORING:
  *
@@ -901,8 +948,11 @@
 # pragma once
 #endif // defined(_MSC_VER) && (_MSC_VER >= 1200)
 
-#define ASCS_VER		10800	//[x]xyyzz -> [x]x.[y]y.[z]z
-#define ASCS_VERSION	"1.8.0"
+#include <boost/asio.hpp>
+#include <boost/version.hpp>
+
+#define ASCS_VER		10900	//[x]xyyzz -> [x]x.[y]y.[z]z
+#define ASCS_VERSION	"1.9.0"
 
 //boost and compiler check
 #ifdef _MSC_VER
@@ -934,6 +984,9 @@
 #endif
 
 #if _MSVC_LANG > 201402L || (defined(__cpp_if_constexpr) && __cpp_if_constexpr >= 201606L)
+	#define HAS_CONSTEXPR_IF
+#endif
+#ifdef HAS_CONSTEXPR_IF
 	#define constexpr_if if constexpr
 #else
 	#define constexpr_if if

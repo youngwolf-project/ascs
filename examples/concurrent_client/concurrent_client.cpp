@@ -35,18 +35,22 @@ public:
 	void begin(float max_delay_, size_t msg_len_) {max_delay = max_delay_; msg_len = msg_len_;}
 
 protected:
-	bool check_delay(bool restart_timer)
+	int check_delay(bool restart_timer)
 	{
+		auto re = -1;
 		std::lock_guard<std::mutex> lock(mutex);
-		if (is_connected() && last_send_time.elapsed() > max_delay)
+		auto time_elapsed = last_send_time.elapsed();
+		if (is_connected())
 		{
-			force_shutdown();
-			return false;
+			if (time_elapsed > max_delay)
+				force_shutdown();
+			else
+				re = (int) ((max_delay - time_elapsed) * 1000);
 		}
-		else if (restart_timer)
+		if (restart_timer)
 			last_send_time.restart();
 
-		return true;
+		return re;
 	}
 
 	virtual void on_connect()
@@ -54,14 +58,18 @@ protected:
 		boost::asio::ip::tcp::no_delay option(true);
 		lowest_layer().set_option(option);
 
+#ifdef ASCS_SYNC_DISPATCH
+		msg_can_1.clear();
+#endif
+		msg_can_2.clear();
+
 		char* buff = new char[msg_len];
 		memset(buff, '$', msg_len); //what should we send?
+		send_msg(buff, msg_len, true);
+		delete[] buff;
 
 		last_send_time.restart();
-		send_msg(buff, msg_len, true);
-
-		delete[] buff;
-		set_timer(TIMER_END, 5000, ASCS_COPY_ALL_AND_THIS(tid id)->bool {return this->check_delay(false);});
+		set_timer(TIMER_END, 5000, [this](tid id)->bool {return this->check_delay(false) >= 0;});
 
 		client_socket::on_connect();
 	}
@@ -70,8 +78,17 @@ protected:
 #ifdef ASCS_SYNC_DISPATCH
 	virtual size_t on_msg(std::list<out_msg_type>& msg_can)
 	{
-		ascs::do_something_to_all(msg_can, [this](out_msg_type& msg) {handle_msg(msg);});
-		msg_can.clear();
+		auto time_left = check_delay(true);
+		if (time_left < 0)
+			msg_can.clear();
+		else
+		{
+			msg_can_1.splice(std::end(msg_can_1), msg_can);
+			set_timer(TIMER_END + 1, time_left / 2, [this](tid id)->bool {
+				this->dispatch_in_io_strand([this]() {this->direct_send_msgs(msg_can_1, true); msg_can_1.clear();});
+				return false;
+			});
+		}
 
 		return 1;
 	}
@@ -79,24 +96,50 @@ protected:
 #ifdef ASCS_DISPATCH_BATCH_MSG
 	virtual size_t on_msg_handle(out_queue_type& msg_can)
 	{
-		assert(!msg_can.empty());
-		out_container_type tmp_can;
-		msg_can.swap(tmp_can);
+		auto time_left = check_delay(true);
+		if (time_left < 0)
+			msg_can.clear();
+		else
+		{
+			assert(!msg_can.empty());
+			out_container_type tmp_can;
+			msg_can.swap(tmp_can);
 
-		ascs::do_something_to_all(tmp_can, [this](out_msg_type& msg) {handle_msg(msg);});
+			msg_can_2.splice(std::end(msg_can_2), tmp_can);
+			set_timer(TIMER_END + 2, time_left / 2, [this](tid id)->bool {
+				this->dispatch_in_io_strand([this]() {this->direct_send_msgs(msg_can_2, true); msg_can_2.clear();});
+				return false;
+			});
+		}
+
 		return 1;
 	}
 #else
-	virtual bool on_msg_handle(out_msg_type& msg) {handle_msg(msg); return true;}
+	virtual bool on_msg_handle(out_msg_type& msg)
+	{
+		auto time_left = check_delay(true);
+		if (time_left >= 0)
+		{
+			msg_can_2.emplace_back(std::move(msg));
+			set_timer(TIMER_END + 2, time_left / 2, [this](tid id)->bool {
+				this->dispatch_in_io_strand([this]() {this->direct_send_msgs(msg_can_2, true); msg_can_2.clear();});
+				return false;
+			});
+		}
+
+		return true;
+	}
 #endif
 	//msg handling end
 
 private:
-	void handle_msg(out_msg_type& msg) {if (check_delay(true)) direct_send_msg(std::move(msg), true);}
-
-private:
 	float max_delay;
 	size_t msg_len;
+
+#ifdef ASCS_SYNC_DISPATCH
+	std::list<out_msg_type> msg_can_1;
+#endif
+	out_container_type msg_can_2;
 
 	cpu_timer last_send_time;
 	std::mutex mutex;
@@ -137,8 +180,9 @@ int main(int argc, const char* argv[])
 	auto thread_num = 1;
 	if (argc > 3)
 		thread_num = std::min(16, std::max(thread_num, atoi(argv[3])));
-	//add one thread will seriously impact IO throughput when doing performance benchmark, this is because the business logic is very simple (send original messages back,
-	//or just add up total message size), under this scenario, just one service thread without receiving buffer will obtain the best IO throughput.
+	//add one thread will seriously impact IO throughput when doing performance benchmark, this is because the business logic
+	// is very simple (send original messages back, or just add up total message size), under this scenario, just one service thread
+	// without receiving buffer will obtain the best IO throughput.
 	//the server has such behavior too.
 
 	for (size_t i = 0; i < link_num; ++i)

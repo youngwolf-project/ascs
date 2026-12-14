@@ -111,7 +111,7 @@ int main(int argc, const char* argv[])
 			t = create_sync_recv_thread(service);
 		}
 		else
-			service.sync_safe_send_native_msg(str); //to send to different endpoints, use overloads that take a const boost::asio::ip::udp::endpoint& parameter
+			service.sync_safe_send_native_msg(str); //to send to different endpoints, use overloads that take an endpoint parameter
 	}
 
 	return 0;

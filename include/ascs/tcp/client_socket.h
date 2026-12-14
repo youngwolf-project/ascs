@@ -61,7 +61,7 @@ public:
 
 	//if the connection is broken unexpectedly, generic_client_socket will try to reconnect to the server automatically (if need_reconnect is true).
 	void disconnect(bool reconnect = false) {force_shutdown(reconnect);}
-	void force_shutdown(bool reconnect = false) {need_reconnect = reconnect; this->dispatch_in_io_strand(ASCS_COPY_ALL_AND_THIS() {do_force_shutdown(reconnect);});}
+	void force_shutdown(bool reconnect = false) {need_reconnect = reconnect; this->defer_in_io_strand(ASCS_COPY_ALL_AND_THIS() {do_force_shutdown(reconnect);});}
 	void graceful_shutdown(bool reconnect = false)
 	{
 		need_reconnect = reconnect;

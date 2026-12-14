@@ -39,7 +39,8 @@ protected:
 #ifdef ASCS_SYNC_DISPATCH
 	virtual size_t on_msg(std::list<out_msg_type>& msg_can)
 	{
-		ascs::do_something_to_all(msg_can, [this](out_msg_type& msg) {direct_send_msg(std::move(msg));});
+		direct_send_msgs(msg_can);
+		//ascs::do_something_to_all(msg_can, [this](out_msg_type& msg) {direct_send_msg(std::move(msg));});
 		msg_can.clear();
 
 		return 1;
@@ -52,7 +53,8 @@ protected:
 		out_container_type tmp_can;
 		msg_can.swap(tmp_can);
 
-		ascs::do_something_to_all(tmp_can, [this](out_msg_type& msg) {direct_send_msg(std::move(msg));});
+		direct_send_msgs(tmp_can);
+		//ascs::do_something_to_all(tmp_can, [this](out_msg_type& msg) {direct_send_msg(std::move(msg));});
 		return 1;
 	}
 #else
@@ -67,7 +69,8 @@ public:
 	using tcp::server_base<echo_socket>::server_base;
 
 protected:
-	virtual bool on_accept(object_ctype& socket_ptr) {boost::asio::ip::tcp::no_delay option(true); socket_ptr->lowest_layer().set_option(option); return true;}
+	virtual bool on_accept(object_ctype& socket_ptr)
+		{boost::asio::ip::tcp::no_delay option(true); socket_ptr->lowest_layer().set_option(option); return true;}
 	virtual void start_next_accept()
 	{
 		//after we accepted ASCS_ASYNC_ACCEPT_NUM - 10 connections, we start to create new echo_socket objects (one echo_socket per one accepting)

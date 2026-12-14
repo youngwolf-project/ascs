@@ -13,7 +13,8 @@
 #ifndef _ASCS_TRACKED_EXECUTOR_H_
 #define _ASCS_TRACKED_EXECUTOR_H_
 
-#include "config.h"
+#include <memory>
+
 #include "executor.h"
 
 namespace ascs

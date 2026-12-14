@@ -99,40 +99,16 @@ public:
 
 		return msg;
 	}
-	virtual bool pack_msg(typename super::msg_type&& msg, typename super::container_type& msg_can)
+	virtual bool pack_msg(typename super::container_type& in_out, bool native = false)
 	{
-		auto len = msg.size();
-		if (len > get_max_msg_size())
-			return false;
-
-		auto head_len = packer_helper::pack_header(len);
-		msg_can.emplace_back((const char*) &head_len, ASCS_HEAD_LEN);
-		msg_can.emplace_back(std::move(msg));
-
-		return true;
-	}
-	virtual bool pack_msg(typename super::msg_type&& msg1, typename super::msg_type&& msg2, typename super::container_type& msg_can)
-	{
-		auto len = msg1.size() + msg2.size();
+		auto len = ascs::get_size_in_byte(in_out);
 		if (len > get_max_msg_size()) //not considered overflow
 			return false;
+		else if (native)
+			return true;
 
 		auto head_len = packer_helper::pack_header(len);
-		msg_can.emplace_back((const char*) &head_len, ASCS_HEAD_LEN);
-		msg_can.emplace_back(std::move(msg1));
-		msg_can.emplace_back(std::move(msg2));
-
-		return true;
-	}
-	virtual bool pack_msg(typename super::container_type& in, typename super::container_type& out)
-	{
-		auto len = ascs::get_size_in_byte(in);
-		if (len > get_max_msg_size()) //not considered overflow
-			return false;
-
-		auto head_len = packer_helper::pack_header(len);
-		out.emplace_back((const char*) &head_len, ASCS_HEAD_LEN);
-		out.splice(std::end(out), in);
+		in_out.emplace_front((const char*) &head_len, ASCS_HEAD_LEN);
 
 		return true;
 	}
@@ -168,46 +144,18 @@ public:
 		raw_msg->swap(str);
 		return typename super::msg_type(raw_msg);
 	}
-	virtual bool pack_msg(typename super::msg_type&& msg, typename super::container_type& msg_can)
+	virtual bool pack_msg(typename super::container_type& in_out, bool native = false)
 	{
-		auto len = msg.size();
-		if (len > get_max_msg_size())
-			return false;
-
-		auto head_len = packer_helper::pack_header(len);
-		auto raw_msg = new T();
-		raw_msg->assign((const char*) &head_len, ASCS_HEAD_LEN);
-		msg_can.emplace_back(raw_msg);
-		msg_can.emplace_back(std::move(msg));
-
-		return true;
-	}
-	virtual bool pack_msg(typename super::msg_type&& msg1, typename super::msg_type&& msg2, typename super::container_type& msg_can)
-	{
-		auto len = msg1.size() + msg2.size();
+		auto len = ascs::get_size_in_byte(in_out);
 		if (len > get_max_msg_size()) //not considered overflow
 			return false;
+		else if (native)
+			return true;
 
 		auto head_len = packer_helper::pack_header(len);
 		auto raw_msg = new T();
 		raw_msg->assign((const char*) &head_len, ASCS_HEAD_LEN);
-		msg_can.emplace_back(raw_msg);
-		msg_can.emplace_back(std::move(msg1));
-		msg_can.emplace_back(std::move(msg2));
-
-		return true;
-	}
-	virtual bool pack_msg(typename super::container_type& in, typename super::container_type& out)
-	{
-		auto len = ascs::get_size_in_byte(in);
-		if (len > get_max_msg_size()) //not considered overflow
-			return false;
-
-		auto head_len = packer_helper::pack_header(len);
-		auto raw_msg = new T();
-		raw_msg->assign((const char*) &head_len, ASCS_HEAD_LEN);
-		out.emplace_back(raw_msg);
-		out.splice(std::end(out), in);
+		in_out.emplace_front(raw_msg);
 
 		return true;
 	}
@@ -234,10 +182,7 @@ class fixed_length_packer : public packer<>
 public:
 	using packer::pack_msg;
 	virtual msg_type pack_msg(const char* const pstr[], const size_t len[], size_t num, bool native = true) {return packer::pack_msg(pstr, len, num, true);}
-	virtual bool pack_msg(msg_type&& msg, container_type& msg_can) {msg_can.emplace_back(std::move(msg)); return true;}
-	virtual bool pack_msg(msg_type&& msg1, msg_type&& msg2, container_type& msg_can)
-		{msg_can.emplace_back(std::move(msg1)); msg_can.emplace_back(std::move(msg2)); return true;}
-	virtual bool pack_msg(container_type& in, container_type& out) {in.swap(out); return true;}
+	virtual bool pack_msg(container_type& in_out, bool native = false) {return true;}
 	//not support heartbeat because fixed_length_unpacker cannot recognize heartbeat message
 };
 
@@ -271,46 +216,18 @@ public:
 
 		return msg;
 	}
-	virtual bool pack_msg(msg_type&& msg, container_type& msg_can)
+	virtual bool pack_msg(container_type& in_out, bool native = false)
 	{
-		auto len = _prefix.size() + msg.size() + _suffix.size();
+		auto len = _prefix.size() + _suffix.size() + ascs::get_size_in_byte(in_out);
 		if (len > ASCS_MSG_BUFFER_SIZE) //not considered overflow
 			return false;
+		else if (native)
+			return true;
 
 		if (!_prefix.empty())
-			msg_can.emplace_back(_prefix);
-		msg_can.emplace_back(std::move(msg));
+			in_out.emplace_front(_prefix);
 		if (!_suffix.empty())
-			msg_can.emplace_back(_suffix);
-
-		return true;
-	}
-	virtual bool pack_msg(msg_type&& msg1, msg_type&& msg2, container_type& msg_can)
-	{
-		auto len = _prefix.size() + msg1.size() + msg2.size() + _suffix.size();
-		if (len > ASCS_MSG_BUFFER_SIZE) //not considered overflow
-			return false;
-
-		if (!_prefix.empty())
-			msg_can.emplace_back(_prefix);
-		msg_can.emplace_back(std::move(msg1));
-		msg_can.emplace_back(std::move(msg2));
-		if (!_suffix.empty())
-			msg_can.emplace_back(_suffix);
-
-		return true;
-	}
-	virtual bool pack_msg(container_type& in, container_type& out)
-	{
-		auto len = _prefix.size() + _suffix.size() + ascs::get_size_in_byte(in);
-		if (len > ASCS_MSG_BUFFER_SIZE) //not considered overflow
-			return false;
-
-		if (!_prefix.empty())
-			out.emplace_back(_prefix);
-		out.splice(std::end(out), in);
-		if (!_suffix.empty())
-			out.emplace_back(_suffix);
+			in_out.emplace_back(_suffix);
 
 		return true;
 	}

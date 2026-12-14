@@ -94,6 +94,9 @@ protected:
 #if BOOST_ASIO_VERSION >= 101100
 	template<typename F> void defer_in_io_strand(F&& handler) STRAND_QUALIFIER {defer_strand(rw_strand, std::forward<F>(handler));}
 	template<typename F> void defer_in_dis_strand(F&& handler) STRAND_QUALIFIER {defer_strand(dis_strand, std::forward<F>(handler));}
+#else
+	template<typename F> void defer_in_io_strand(F&& handler) STRAND_QUALIFIER {post_in_io_strand(std::forward<F>(handler));}
+	template<typename F> void defer_in_dis_strand(F&& handler) STRAND_QUALIFIER {post_in_dis_strand(std::forward<F>(handler));}
 #endif
 	//execute in the IO strand -- rw_strand
 	template<typename F> void post_in_io_strand(F&& handler) STRAND_QUALIFIER {post_strand(rw_strand, std::forward<F>(handler));}
@@ -249,21 +252,28 @@ public:
 	bool is_recv_buffer_available() const {return recv_buffer.size_in_byte() < recv_buf_size_;}
 
 	//don't use the packer but insert into send buffer directly
-	template<typename T> bool direct_send_msg(T&& msg, bool can_overflow = false, bool prior = false)
+	template<typename T> ENABLE_IF_IS(T, InMsgType, bool) direct_send_msg(T&& msg, bool can_overflow = false, bool prior = false)
 		{return can_overflow || shrink_send_buffer() ? do_direct_send_msg(std::forward<T>(msg), prior) : false;}
-	bool direct_send_msg(std::list<InMsgType>& msg_can, bool can_overflow = false, bool prior = false)
-		{return can_overflow || shrink_send_buffer() ? do_direct_send_msg(msg_can, prior) : false;}
+	template<typename T> ENABLE_IF_IS_NOT(T, InMsgType, bool) direct_send_msg(T&& msg, bool can_overflow = false, bool prior = false)
+		{return can_overflow || shrink_send_buffer() ? do_direct_send_msg(in_msg(msg.data(), msg.size()), prior) : false;}
+	template<typename T, typename = DECAY(T)::value_type> bool direct_send_msgs(T&& msg_can, bool can_overflow = false, bool prior = false)
+		{return can_overflow || shrink_send_buffer() ? do_direct_send_msgs(std::forward<T>(msg_can), prior) : false;}
 
 #ifdef ASCS_SYNC_SEND
-	//don't use the packer but insert into send buffer directly, then wait the sending to finish, unit of the duration is millisecond, 0 means wait infinitely
-	template<typename T> sync_call_result direct_sync_send_msg(T&& msg, unsigned duration = 0, bool can_overflow = false, bool prior = false)
+	//don't use the packer but insert into send buffer directly, then wait the sending to finish, unit of the duration is millisecond, 0 means infinite
+	template<typename T> ENABLE_IF_IS(T, InMsgType, sync_call_result)
+	direct_sync_send_msg(T&& msg, unsigned duration = 0, bool can_overflow = false, bool prior = false)
 		{return can_overflow || shrink_send_buffer() ? do_direct_sync_send_msg(std::forward<T>(msg), duration, prior) : sync_call_result::NOT_APPLICABLE;}
-	sync_call_result direct_sync_send_msg(std::list<InMsgType>& msg_can, unsigned duration = 0, bool can_overflow = false, bool prior = false)
-		{return can_overflow || shrink_send_buffer() ? do_direct_sync_send_msg(msg_can, duration, prior) : sync_call_result::NOT_APPLICABLE;}
+	template<typename T> ENABLE_IF_IS_NOT(T, InMsgType, sync_call_result)
+	direct_sync_send_msg(T&& msg, unsigned duration = 0, bool can_overflow = false, bool prior = false)
+		{return can_overflow || shrink_send_buffer() ? do_direct_sync_send_msg(in_msg(msg.data(), msg.size()), duration, prior) : sync_call_result::NOT_APPLICABLE;}
+	template<typename T, typename = DECAY(T)::value_type>
+	sync_call_result direct_sync_send_msgs(T&& msg_can, unsigned duration = 0, bool can_overflow = false, bool prior = false)
+		{return can_overflow || shrink_send_buffer() ? do_direct_sync_send_msgs(std::forward<T>(msg_can), duration, prior) : sync_call_result::NOT_APPLICABLE;}
 #endif
 
 #ifdef ASCS_SYNC_RECV
-	sync_call_result sync_recv_msg(std::list<OutMsgType>& msg_can, unsigned duration = 0) //unit of the duration is millisecond, 0 means wait infinitely
+	sync_call_result sync_recv_msg(std::list<OutMsgType>& msg_can, unsigned duration = 0) //unit of the duration is millisecond, 0 means infinite
 	{
 		if (stopped())
 			return sync_call_result::NOT_APPLICABLE;
@@ -521,7 +531,7 @@ protected:
 		return handled_msg();
 	}
 
-	template<typename T> bool do_direct_send_msg(T&& msg, bool prior = false)
+	template<typename T> ENABLE_IF_IS(T, InMsgType, bool) do_direct_send_msg(T&& msg, bool prior = false)
 	{
 		if (msg.empty())
 			unified_out::error_out(ASCS_LLF " found an empty message, please check your packer.", id());
@@ -534,19 +544,53 @@ protected:
 		return true;
 	}
 
-	bool do_direct_send_msg(std::list<InMsgType>& msg_can, bool prior = false)
+	bool enqueue_msg(in_container_type& msg_can, size_t size_in_byte, bool prior)
 	{
-		size_t size_in_byte = 0;
-		in_container_type temp_buffer;
-		ascs::do_something_to_all(msg_can, [&](InMsgType& msg) {size_in_byte += msg.size(); temp_buffer.emplace_back(std::move(msg));});
-		prior ? send_buffer.move_items_in_front(temp_buffer, size_in_byte) : send_buffer.move_items_in(temp_buffer, size_in_byte);
+		prior ? send_buffer.move_items_in_front(msg_can, size_in_byte) : send_buffer.move_items_in(msg_can, size_in_byte);
 		send_msg();
-
 		return true;
 	}
 
+#if defined(_MSC_VER) || defined(HAS_CONSTEXPR_IF) //workaround for the defect of MSVC's SFINAE
+	template<typename T, typename = DECAY(T)::value_type> bool do_direct_send_msgs(T&& msg_can, bool prior = false)
+	{
+		typedef typename std::conditional<IS_CONST(typename std::remove_reference<T>::type), const DECAY(T)::value_type, DECAY(T)::value_type>::type msg_t;
+		size_t size_in_byte = 0;
+		in_container_type temp_buffer;
+		constexpr_if (IS_CONST(msg_t) || !IS_BASE_OF(InMsgType, msg_t))
+			ascs::do_something_to_all(msg_can, [&](msg_t& msg) {size_in_byte += msg.size(); temp_buffer.emplace_back(msg.data(), msg.size());});
+		else
+			ascs::do_something_to_all(msg_can, [&](msg_t& msg) {size_in_byte += msg.size(); temp_buffer.emplace_back(std::move(msg));});
+
+		return enqueue_msg(temp_buffer, size_in_byte, prior);
+	}
+#else
+	template<typename T, typename = DECAY(T)::value_type>
+	typename std::enable_if<IS_CONST(T) || !IS_BASE_OF(InMsgType, DECAY(DECAY(T)::value_type)), bool>::type
+	do_direct_send_msgs(T&& msg_can, bool prior = false)
+	{
+		size_t size_in_byte = 0;
+		in_container_type temp_buffer;
+		ascs::do_something_to_all(msg_can,
+			[&](const DECAY(T)::value_type& msg) {size_in_byte += msg.size(); temp_buffer.emplace_back(msg.data(), msg.size());});
+
+		return enqueue_msg(temp_buffer, size_in_byte, prior);
+	}
+	template<typename T, typename = DECAY(T)::value_type>
+	typename std::enable_if<!IS_CONST(T) && IS_BASE_OF(InMsgType, DECAY(DECAY(T)::value_type)), bool>::type
+	do_direct_send_msgs(T&& msg_can, bool prior = false)
+	{
+		size_t size_in_byte = 0;
+		in_container_type temp_buffer;
+		ascs::do_something_to_all(msg_can, [&](DECAY(T)::value_type& msg) {size_in_byte += msg.size(); temp_buffer.emplace_back(std::move(msg));});
+
+		return enqueue_msg(temp_buffer, size_in_byte, prior);
+	}
+#endif
+
 #ifdef ASCS_SYNC_SEND
-	template<typename T> sync_call_result do_direct_sync_send_msg(T&& msg, unsigned duration = 0, bool prior = false)
+	template<typename T> ENABLE_IF_IS(T, InMsgType, sync_call_result)
+	do_direct_sync_send_msg(T&& msg, unsigned duration = 0, bool prior = false)
 	{
 		if (stopped())
 			return sync_call_result::NOT_APPLICABLE;
@@ -566,7 +610,41 @@ protected:
 		return 0 == duration || std::future_status::ready == f.wait_for(std::chrono::milliseconds(duration)) ? f.get() : sync_call_result::TIMEOUT;
 	}
 
-	sync_call_result do_direct_sync_send_msg(std::list<InMsgType>& msg_can, unsigned duration = 0, bool prior = false)
+	sync_call_result enqueue_msg(in_container_type& msg_can, size_t size_in_byte, unsigned duration, bool prior)
+	{
+		assert(!msg_can.empty());
+
+		msg_can.back().check_and_create_promise(true);
+		auto p = msg_can.back().p;
+		auto f = p->get_future();
+		prior ? send_buffer.move_items_in_front(msg_can, size_in_byte) : send_buffer.move_items_in(msg_can, size_in_byte);
+
+		send_msg();
+		return 0 == duration || std::future_status::ready == f.wait_for(std::chrono::milliseconds(duration)) ? f.get() : sync_call_result::TIMEOUT;
+	}
+
+#if defined(_MSC_VER) || defined(HAS_CONSTEXPR_IF) //workaround for the defect of MSVC's SFINAE
+	template<typename T, typename = DECAY(T)::value_type> sync_call_result do_direct_sync_send_msgs(T&& msg_can, unsigned duration = 0, bool prior = false)
+	{
+		if (stopped())
+			return sync_call_result::NOT_APPLICABLE;
+		else if (msg_can.empty())
+			return sync_call_result::SUCCESS;
+
+		typedef typename std::conditional<IS_CONST(typename std::remove_reference<T>::type), const DECAY(T)::value_type, DECAY(T)::value_type>::type msg_t;
+		size_t size_in_byte = 0;
+		in_container_type temp_buffer;
+		constexpr_if (IS_CONST(msg_t) || !IS_BASE_OF(InMsgType, msg_t))
+			ascs::do_something_to_all(msg_can, [&](msg_t& msg) {size_in_byte += msg.size(); temp_buffer.emplace_back(msg.data(), msg.size());});
+		else
+			ascs::do_something_to_all(msg_can, [&](msg_t& msg) {size_in_byte += msg.size(); temp_buffer.emplace_back(std::move(msg));});
+
+		return enqueue_msg(temp_buffer, size_in_byte, duration, prior);
+	}
+#else
+	template<typename T, typename = DECAY(T)::value_type>
+	typename std::enable_if<IS_CONST(T) || !IS_BASE_OF(InMsgType, DECAY(DECAY(T)::value_type)), sync_call_result>::type
+	do_direct_sync_send_msgs(T&& msg_can, unsigned duration = 0, bool prior = false)
 	{
 		if (stopped())
 			return sync_call_result::NOT_APPLICABLE;
@@ -575,16 +653,27 @@ protected:
 
 		size_t size_in_byte = 0;
 		in_container_type temp_buffer;
-		ascs::do_something_to_all(msg_can, [&](InMsgType& msg) {size_in_byte += msg.size(); temp_buffer.emplace_back(std::move(msg));});
+		ascs::do_something_to_all(msg_can,
+			[&](const DECAY(T)::value_type& msg) {size_in_byte += msg.size(); temp_buffer.emplace_back(msg.data(), msg.size());});
 
-		temp_buffer.back().check_and_create_promise(true);
-		auto p = temp_buffer.back().p;
-		auto f = p->get_future();
-		prior ? send_buffer.move_items_in_front(temp_buffer, size_in_byte) : send_buffer.move_items_in(temp_buffer, size_in_byte);
-
-		send_msg();
-		return 0 == duration || std::future_status::ready == f.wait_for(std::chrono::milliseconds(duration)) ? f.get() : sync_call_result::TIMEOUT;
+		return enqueue_msg(temp_buffer, size_in_byte, duration, prior);
 	}
+	template<typename T, typename = DECAY(T)::value_type>
+	typename std::enable_if<!IS_CONST(T) && IS_BASE_OF(InMsgType, DECAY(DECAY(T)::value_type)), sync_call_result>::type
+	do_direct_sync_send_msgs(T&& msg_can, unsigned duration = 0, bool prior = false)
+	{
+		if (stopped())
+			return sync_call_result::NOT_APPLICABLE;
+		else if (msg_can.empty())
+			return sync_call_result::SUCCESS;
+
+		size_t size_in_byte = 0;
+		in_container_type temp_buffer;
+		ascs::do_something_to_all(msg_can, [&](DECAY(T)::value_type& msg) {size_in_byte += msg.size(); temp_buffer.emplace_back(std::move(msg));});
+
+		return enqueue_msg(temp_buffer, size_in_byte, duration, prior);
+	}
+#endif
 #endif
 
 private:

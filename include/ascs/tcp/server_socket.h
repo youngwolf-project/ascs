@@ -37,7 +37,7 @@ public:
 	virtual void take_over(std::shared_ptr<generic_server_socket> socket_ptr) {} //restore this socket from socket_ptr
 
 	void disconnect() {force_shutdown();}
-	void force_shutdown() {this->dispatch_in_io_strand([this]() {do_force_shutdown();});}
+	void force_shutdown() {this->defer_in_io_strand([this]() {do_force_shutdown();});}
 	void graceful_shutdown()
 	{
 		this->dispatch_in_io_strand([this]() {

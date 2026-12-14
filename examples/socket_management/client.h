@@ -3,6 +3,13 @@
 
 #include <map>
 
+//#include <shared_mutex>
+#include <ascs/ext/tcp.h>
+using namespace ascs;
+using namespace ascs::tcp;
+using namespace ascs::ext;
+//using namespace ascs::ext::tcp;
+
 //demonstrates how to call multi_client_base in client_socket_base (just like server_socket_base call server_base)
 class my_matrix : public i_matrix
 {

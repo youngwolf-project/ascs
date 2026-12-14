@@ -13,7 +13,7 @@
 #ifndef _ASCS_EXECUTOR_H_
 #define _ASCS_EXECUTOR_H_
 
-#include <boost/asio.hpp>
+#include "config.h"
 
 namespace ascs
 {

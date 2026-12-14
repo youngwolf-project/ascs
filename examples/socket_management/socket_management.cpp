@@ -31,13 +31,6 @@
 #endif
 //configuration
 
-//#include <shared_mutex>
-#include <ascs/ext/tcp.h>
-using namespace ascs;
-using namespace ascs::tcp;
-using namespace ascs::ext;
-//using namespace ascs::ext::tcp;
-
 #include "server.h"
 #include "client.h"
 
@@ -77,7 +70,7 @@ int main(int argc, const char* argv[])
 #if 2 == PACKER_UNPACKER_TYPE
 					client.send_msg(name, std::string(1024, '$')); //the default fixed length is 1024
 #else
-					client.send_msg(name, std::move(*iter));
+					client.send_msg(name, *iter);
 #endif
 			}
 		}

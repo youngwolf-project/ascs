@@ -22,9 +22,9 @@
 
 //demonstrate how to use custom log system:
 //use your own code to replace the following all_out_helper2 macros, then you can record logs according to your wishes.
-//custom log should be defined(or included) before including any ascs header files except base.h
+//custom log should be defined(or included) before including any ascs header files except config.h and log.h
 //notice: please don't forget to define the ASCS_CUSTOM_LOG macro.
-#include <ascs/base.h>
+#include <ascs/log.h>
 using namespace ascs;
 
 class unified_out
@@ -132,6 +132,7 @@ std::thread create_sync_recv_thread(client_socket& client)
 	});
 }
 
+//#include<boost/container/list.hpp>
 int main(int argc, const char* argv[])
 {
 	printf("usage: %s [<port=%d> [ip=%s]]\n", argv[0], ASCS_SERVER_PORT + 100, ASCS_SERVER_IP);
@@ -163,7 +164,29 @@ int main(int argc, const char* argv[])
 		port = (unsigned short) atoi(argv[1]);
 	if (argc > 2)
 		ip = argv[2];
-
+	/*
+	std::list<std::string> l1 = { "11111111111111111111", "22222222222222222222" };
+	const boost::container::list<std::string> l2 = { "33333333333333333333", "44444444444444444444" };
+	std::list<basic_buffer> l3 = { "55555555555555555555", "66666666666666666666" };
+	client.direct_send_msgs(l1); //forward messages successfully
+	client.direct_send_msgs(l2); //cannot forward messages because of cv
+	client.direct_send_msgs(l3); //cannot forward messages because different data type
+	client.direct_send_msgs(std::list<std::string>{"abc", "def"}); //forward messages successfully
+	printf("[%s] [%s] [%.20s]\n", l1.back().data(), l2.front().data(), l3.back().data());
+	std::string s1 = "0123456789";
+	std::string s2 = "9876543210";
+	client.direct_send_msg(s1); //don't forward s1
+	// UT 1
+	//client.direct_send_msg(std::move(s2)); //forward s2 successfully
+	// UT 2
+	//auto msg = packer<>().pack_msg(std::move(s2), false); //cannot forward s2 if 'native' is false, but it's workable (s2 will be copied).
+	// UT 3
+	typename packer<>::container_type msg_can;
+	packer<>().pack_msg(std::move(s2), msg_can, false); //can forward s2 no matter 'native' is true or false
+	//
+	printf("[%s] [%s]\n", s1.data(), s2.data());
+	return 0;
+	*/
 	client.set_server_addr(port, ip);
 	//without following setting, socks5::single_client will be downgraded to normal single_client
 	//client.set_target_addr(9527, "172.27.0.14"); //target server address, original server address becomes SOCK5 server address
