@@ -1,6 +1,13 @@
 #ifndef _SERVER_H_
 #define _SERVER_H_
 
+//#include <shared_mutex>
+#include <ascs/ext/tcp.h>
+using namespace ascs;
+using namespace ascs::tcp;
+using namespace ascs::ext;
+//using namespace ascs::ext::tcp;
+
 class my_server_socket : public ext::tcp::server_socket
 {
 public:

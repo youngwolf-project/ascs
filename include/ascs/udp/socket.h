@@ -32,7 +32,7 @@ private:
 	typedef socket4<Socket, Family, Packer, Unpacker, udp_msg, InQueue, InContainer, OutQueue, OutContainer> super;
 
 protected:
-	generic_socket(boost::asio::io_context& io_context_) : super(io_context_), matrix(nullptr) {}
+	generic_socket(boost::asio::io_context& io_context) : super(io_context), matrix(nullptr) {}
 	generic_socket(Matrix& matrix_) : super(matrix_.get_service_pump()), matrix(&matrix_) {}
 	~generic_socket() {this->clear_io_context_refs();}
 
@@ -42,11 +42,7 @@ public:
 
 	virtual bool is_addr_valid(const typename Family::endpoint& addr) const = 0;
 	virtual bool is_ready() {return is_bound;}
-	virtual void send_heartbeat()
-	{
-		in_msg_type msg(peer_addr, this->packer()->pack_heartbeat());
-		do_direct_send_msg(std::move(msg));
-	}
+	virtual void send_heartbeat() {this->direct_send_msg(in_msg_type(peer_addr, this->packer()->pack_heartbeat()));}
 
 	//reset all, be ensure that there's no any operations performed on this socket when invoke it
 	//subclass must re-write this function to initialize itself, and then do not forget to invoke superclass' reset function too
@@ -249,8 +245,10 @@ private:
 	using super::handle_error;
 	using super::handle_msg;
 	using super::do_direct_send_msg;
+	using super::do_direct_send_msgs;
 #ifdef ASCS_SYNC_SEND
 	using super::do_direct_sync_send_msg;
+	using super::do_direct_sync_send_msgs;
 #endif
 
 	//call following two functions (via timer object's add_io_context_refs, sub_io_context_refs or clear_io_context_refs) in:
@@ -258,8 +256,8 @@ private:
 	// 2. use this->post or this->set_timer to emit an async event, then in the callback.
 	//otherwise, you must protect them to not be called with reset and on_close simultaneously
 	//actually, you're recommended to not use them, use add_socket instead.
-	virtual void attach_io_context(boost::asio::io_context& io_context_, unsigned refs) {if (nullptr != matrix) matrix->get_service_pump().assign_io_context(io_context_, refs);}
-	virtual void detach_io_context(boost::asio::io_context& io_context_, unsigned refs) {if (nullptr != matrix) matrix->get_service_pump().return_io_context(io_context_, refs);}
+	virtual void attach_io_context(boost::asio::io_context& io_context, unsigned refs) {if (nullptr != matrix) matrix->get_service_pump().assign_io_context(io_context, refs);}
+	virtual void detach_io_context(boost::asio::io_context& io_context, unsigned refs) {if (nullptr != matrix) matrix->get_service_pump().return_io_context(io_context, refs);}
 
 	virtual void do_recv_msg()
 	{

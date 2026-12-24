@@ -70,7 +70,7 @@ public:
 	void disconnect(bool reconnect = false) {force_shutdown(reconnect);}
 	void force_shutdown(bool reconnect = false)
 	{
-		this->dispatch_in_io_strand(ASCS_COPY_ALL_AND_THIS() {
+		this->defer_in_io_strand(ASCS_COPY_ALL_AND_THIS() {
 			if (!this->is_ready())
 				return super::force_shutdown(reconnect);
 
@@ -83,6 +83,7 @@ public:
 protected:
 	virtual void on_unpack_error()
 		{unified_out::info_out(ASCS_LLF " can not unpack msg.", this->id()); this->unpacker()->dump_left_data(); force_shutdown(this->is_reconnect());}
+
 	virtual void on_close()
 	{
 		this->reset_next_layer(this->get_context());
@@ -145,7 +146,7 @@ public:
 	virtual int type_id() const {return 4;}
 
 	void disconnect() {force_shutdown();}
-	void force_shutdown() {this->dispatch_in_io_strand([this]() {if (this->is_ready()) shutdown_ssl(); else super::force_shutdown();});}
+	void force_shutdown() {this->defer_in_io_strand([this]() {if (this->is_ready()) shutdown_ssl(); else super::force_shutdown();});}
 	void graceful_shutdown() {force_shutdown();}
 
 protected:
@@ -157,7 +158,8 @@ protected:
 		return true;
 	}
 
-	virtual void on_unpack_error() {unified_out::info_out(ASCS_LLF " can not unpack msg.", this->id()); this->unpacker()->dump_left_data(); force_shutdown();}
+	virtual void on_unpack_error()
+		{unified_out::info_out(ASCS_LLF " can not unpack msg.", this->id()); this->unpacker()->dump_left_data(); force_shutdown();}
 
 private:
 	void handle_handshake(const boost::system::error_code& ec)
@@ -184,7 +186,8 @@ protected:
 private:
 	std::shared_ptr<boost::asio::ssl::context> ctx_holder;
 };
-template<typename Socket, typename Pool = object_pool<Socket>, typename Matrix = i_matrix> using multi_client_base = tcp::multi_client_base<Socket, Pool, Matrix>;
+template<typename Socket, typename Pool = object_pool<Socket>, typename Matrix = i_matrix>
+using multi_client_base = tcp::multi_client_base<Socket, Pool, Matrix>;
 
 }} //namespace
 
