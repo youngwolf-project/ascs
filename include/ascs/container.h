@@ -190,10 +190,8 @@ public:
 		}
 	}
 
-	template<typename _Predicate>
-	void do_something_to_all_(const _Predicate& __pred) {for (auto& item : *this) __pred(item);}
-	template<typename _Predicate>
-	void do_something_to_all_(const _Predicate& __pred) const {for (auto& item : *this) __pred(item);}
+	template<typename _Predicate> void do_something_to_all_(const _Predicate& __pred) {for (auto& item : *this) __pred(item);}
+	template<typename _Predicate> void do_something_to_all_(const _Predicate& __pred) const {for (auto& item : *this) __pred(item);}
 
 	template<typename _Predicate>
 	void do_something_to_one_(const _Predicate& __pred) {for (auto iter = this->begin(); iter != this->end(); ++iter) if (__pred(*iter)) break;}
