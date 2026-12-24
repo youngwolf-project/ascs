@@ -13,7 +13,7 @@
 #ifndef _ASCS_EXECUTOR_H_
 #define _ASCS_EXECUTOR_H_
 
-#include <asio.hpp>
+#include "config.h"
 
 namespace ascs
 {
@@ -21,57 +21,75 @@ namespace ascs
 class forwarder
 {
 protected:
-	template<typename F> auto track_async_call(F&& handler) const -> decltype(std::forward<F>(handler)) {return std::forward<F>(handler);}
+	template<typename F> inline typename std::decay<F>::type track_async_call(F&& handler) const {return std::forward<F>(handler);}
 };
 
 template<typename Tracker> class executor_base : public Tracker
 {
 protected:
-	executor_base(asio::io_context& _io_context_) : io_context_(_io_context_) {}
+	executor_base(asio::io_context& io_context_) : io_context(io_context_) {}
 	virtual ~executor_base() {}
 
 	void set_single_thread() {single_thread = true;}
 	bool is_single_thread() const {return single_thread;}
 
 public:
-	bool stopped() const {return io_context_.stopped();}
+	bool stopped() const {return io_context.stopped();}
 
-#if ASIO_VERSION >= 101100
-	template<typename F> void post(F&& handler) const {asio::post(io_context_, this->track_async_call(std::forward<F>(handler)));}
-	template<typename F> void defer(F&& handler) const {asio::defer(io_context_, this->track_async_call(std::forward<F>(handler)));}
-	template<typename F> void dispatch(F&& handler) const {asio::dispatch(io_context_, this->track_async_call(std::forward<F>(handler)));}
-	template<typename F> void post_strand(const asio::io_context::strand& strand, F&& handler) const
-	{
-		assert(&io_context_ == &strand.context());
-		single_thread ? post(std::forward<F>(handler)) : asio::post(strand, this->track_async_call(std::forward<F>(handler)));
-	}
-	template<typename F> void defer_strand(const asio::io_context::strand& strand, F&& handler) const
-	{
-		assert(&io_context_ == &strand.context());
-		single_thread ? defer(std::forward<F>(handler)) : asio::defer(strand, this->track_async_call(std::forward<F>(handler)));
-	}
-	template<typename F> void dispatch_strand(const asio::io_context::strand& strand, F&& handler) const
-	{
-		assert(&io_context_ == &strand.context());
-		single_thread ? dispatch(std::forward<F>(handler)) : asio::dispatch(strand, this->track_async_call(std::forward<F>(handler)));
-	}
+	//please don't track these handlers, ascs will do it for you
+#if ASIO_VERSION < 101100
+#define STRAND_QUALIFIER
+#define EXECUTE(EXECUTOR, FUN, HANDLER) EXECUTOR.FUN(HANDLER)
 #else
-	template<typename F> void post(F&& handler) {io_context_.post(this->track_async_call(std::forward<F>(handler)));}
-	template<typename F> void dispatch(F&& handler) {io_context_.dispatch(this->track_async_call(std::forward<F>(handler)));}
-	template<typename F> void post_strand(asio::io_context::strand& strand, F&& handler)
+#define STRAND_QUALIFIER const
+#define EXECUTE(EXECUTOR, FUN, HANDLER) asio::FUN(EXECUTOR, HANDLER)
+	template<typename F> void defer(F&& handler) STRAND_QUALIFIER {EXECUTE(io_context, defer, this->track_async_call(std::forward<F>(handler)));}
+	template<typename F> void defer_strand(STRAND_QUALIFIER asio::io_context::strand& strand, F&& handler) const
 	{
-		assert(&io_context_ == &strand.get_io_service());
-		single_thread ? post(std::forward<F>(handler)) : strand.post(this->track_async_call(std::forward<F>(handler)));
-	}
-	template<typename F> void dispatch_strand(asio::io_context::strand& strand, F&& handler)
-	{
-		assert(&io_context_ == &strand.get_io_service());
-		single_thread ? dispatch(std::forward<F>(handler)) : strand.dispatch(this->track_async_call(std::forward<F>(handler)));
+		assert(&io_context == &strand.context());
+		single_thread ? defer(std::forward<F>(handler)) : EXECUTE(strand, defer, this->track_async_call(std::forward<F>(handler)));
 	}
 #endif
+	template<typename F> void post(F&& handler) STRAND_QUALIFIER {EXECUTE(io_context, post, this->track_async_call(std::forward<F>(handler)));}
+	template<typename F> void dispatch(F&& handler) STRAND_QUALIFIER {EXECUTE(io_context, dispatch, this->track_async_call(std::forward<F>(handler)));}
+	template<typename F> void post_strand(STRAND_QUALIFIER asio::io_context::strand& strand, F&& handler) const
+	{
+		assert(&io_context == &strand.context());
+		single_thread ? post(std::forward<F>(handler)) : EXECUTE(strand, post, this->track_async_call(std::forward<F>(handler)));
+	}
+	template<typename F> void dispatch_strand(STRAND_QUALIFIER asio::io_context::strand& strand, F&& handler) const
+	{
+		assert(&io_context == &strand.context());
+		single_thread ? dispatch(std::forward<F>(handler)) : EXECUTE(strand, dispatch, this->track_async_call(std::forward<F>(handler)));
+	}
+
+	unsigned get_io_context_refs() const {return io_context_refs;}
+	void add_io_context_refs(unsigned count)
+	{
+		if (count > 0)
+		{
+			io_context_refs += count;
+			attach_io_context(io_context, count);
+		}
+	}
+	void sub_io_context_refs(unsigned count)
+	{
+		if (count > 0 && io_context_refs >= count)
+		{
+			io_context_refs -= count;
+			detach_io_context(io_context, count);
+		}
+	}
+	void clear_io_context_refs() {sub_io_context_refs(io_context_refs);}
 
 protected:
-	asio::io_context& io_context_;
+	void reset_io_context_refs() {if (0 == io_context_refs) add_io_context_refs(1);}
+	virtual void attach_io_context(asio::io_context& io_context, unsigned refs) {}
+	virtual void detach_io_context(asio::io_context& io_context, unsigned refs) {}
+
+private:
+	asio::io_context& io_context;
+	unsigned io_context_refs{1};
 	bool single_thread{false};
 };
 using executor = executor_base<forwarder>;

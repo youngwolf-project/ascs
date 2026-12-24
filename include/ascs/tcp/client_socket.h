@@ -62,7 +62,7 @@ public:
 
 	//if the connection is broken unexpectedly, generic_client_socket will try to reconnect to the server automatically (if need_reconnect is true).
 	void disconnect(bool reconnect = false) {force_shutdown(reconnect);}
-	void force_shutdown(bool reconnect = false) {need_reconnect = reconnect; this->dispatch_in_io_strand(ASCS_COPY_ALL_AND_THIS() {do_force_shutdown(reconnect);});}
+	void force_shutdown(bool reconnect = false) {need_reconnect = reconnect; this->defer_in_io_strand(ASCS_COPY_ALL_AND_THIS() {do_force_shutdown(reconnect);});}
 	void graceful_shutdown(bool reconnect = false)
 	{
 		need_reconnect = reconnect;
@@ -150,8 +150,8 @@ private:
 	// 2. use this->post or this->set_timer to emit an async event, then in the callback.
 	//otherwise, you must protect them to not be called with reset and on_close simultaneously
 	//actually, you're recommended to not use them, use add_socket instead.
-	virtual void attach_io_context(asio::io_context& io_context_, unsigned refs) {if (nullptr != matrix) matrix->get_service_pump().assign_io_context(io_context_, refs);}
-	virtual void detach_io_context(asio::io_context& io_context_, unsigned refs) {if (nullptr != matrix) matrix->get_service_pump().return_io_context(io_context_, refs);}
+	virtual void attach_io_context(asio::io_context& io_context, unsigned refs) {if (nullptr != matrix) matrix->get_service_pump().assign_io_context(io_context, refs);}
+	virtual void detach_io_context(asio::io_context& io_context, unsigned refs) {if (nullptr != matrix) matrix->get_service_pump().return_io_context(io_context, refs);}
 
 	bool connect()
 	{
@@ -220,8 +220,8 @@ public:
 	template<typename Arg>
 	client_socket_base(service_pump& service_pump_, Arg&& arg) : super(service_pump_, std::forward<Arg>(arg)) {set_server_addr(ASCS_SERVER_PORT, ASCS_SERVER_IP);}
 
-	client_socket_base(Matrix& matrix_) : super(matrix_) {set_server_addr(ASCS_SERVER_PORT, ASCS_SERVER_IP);}
-	template<typename Arg> client_socket_base(Matrix& matrix_, Arg&& arg) : super(matrix_, std::forward<Arg>(arg)) {set_server_addr(ASCS_SERVER_PORT, ASCS_SERVER_IP);}
+	client_socket_base(Matrix& matrix) : super(matrix) {set_server_addr(ASCS_SERVER_PORT, ASCS_SERVER_IP);}
+	template<typename Arg> client_socket_base(Matrix& matrix, Arg&& arg) : super(matrix, std::forward<Arg>(arg)) {set_server_addr(ASCS_SERVER_PORT, ASCS_SERVER_IP);}
 
 	using super::set_local_addr;
 	bool set_local_addr(unsigned short port, const std::string& ip = std::string()) {return set_addr(port, ip, &super::set_local_addr, this);}
@@ -266,7 +266,7 @@ private:
 
 public:
 	unix_client_socket_base(service_pump& service_pump_) : super(service_pump_) {set_server_addr("./ascs-unix-socket");}
-	unix_client_socket_base(Matrix& matrix_) : super(matrix_) {set_server_addr("./ascs-unix-socket");}
+	unix_client_socket_base(Matrix& matrix) : super(matrix) {set_server_addr("./ascs-unix-socket");}
 
 	using super::set_local_addr;
 	bool set_local_addr(const std::string& file_name) {return file_name.empty() ? false : set_local_addr(Family::endpoint(file_name));}
