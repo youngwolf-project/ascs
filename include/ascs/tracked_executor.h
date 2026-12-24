@@ -13,7 +13,8 @@
 #ifndef _ASCS_TRACKED_EXECUTOR_H_
 #define _ASCS_TRACKED_EXECUTOR_H_
 
-#include "config.h"
+#include <memory>
+
 #include "executor.h"
 
 namespace ascs
@@ -23,6 +24,7 @@ namespace ascs
 class async_call_tracker
 {
 protected:
+	long get_aci_ref() const {return aci.use_count();} //how many async task is performing
 	bool is_async_calling() const {return aci.use_count() > 1;}
 	bool is_last_async_call() const {return aci.use_count() <= 2;} //can only be called in callbacks
 	inline void set_async_calling(bool) {}
@@ -35,9 +37,14 @@ protected:
 	{
 		std::shared_ptr<char> aci;
 		F handler;
-		template<typename... Args> auto operator()(Args&&... args) -> decltype(handler(std::forward<Args>(args)...)) {return handler(std::forward<Args>(args)...);}
+
+		template<typename... Args>
+		auto operator()(Args&&... args) -> decltype(handler(std::forward<Args>(args)...)) {return handler(std::forward<Args>(args)...);}
+		template<typename... Args>
+		auto operator()(Args&&... args) const -> decltype(handler(std::forward<Args>(args)...)) {return handler(std::forward<Args>(args)...);}
 	};
-	template<typename F> track_forwarder<F> track_async_call(F&& handler) const {return {aci, std::forward<F>(handler)};}
+	template<typename F> track_forwarder<typename std::decay<F>::type>
+	track_async_call(F&& handler) const {return track_forwarder<typename std::decay<F>::type>{aci, std::forward<F>(handler)};}
 #endif
 
 private:
@@ -51,6 +58,7 @@ protected:
 	dummy_async_call_tracker() = default;
 	~dummy_async_call_tracker() = default;
 
+	inline constexpr long get_aci_ref() const {return -1;} //na
 	inline constexpr bool is_async_calling() const {return aci;}
 	inline constexpr bool is_last_async_call() const {return true;}
 	inline void set_async_calling(bool value) {aci = value;}

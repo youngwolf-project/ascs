@@ -85,7 +85,7 @@ TCP_SEND_MSG_CALL_SWITCH(FUNNAME, bool)
 class echo_socket : public client_socket
 {
 public:
-	echo_socket(i_matrix& matrix_) : client_socket(matrix_), recv_bytes(0), recv_index(0)
+	echo_socket(i_matrix& matrix) : client_socket(matrix), recv_bytes(0), recv_index(0)
 	{
 #if 3 == PACKER_UNPACKER_TYPE
 		std::dynamic_pointer_cast<ASCS_DEFAULT_PACKER>(packer())->prefix_suffix("begin", "end");
@@ -281,7 +281,7 @@ void send_msg_randomly(echo_client& client, size_t msg_num, size_t msg_len, char
 	{
 		memcpy(buff, &i, sizeof(size_t)); //seq
 
-		client.safe_random_send_msg((const char*) buff, msg_len); //can_overflow is false, it's important
+		client.safe_random_send_msg(buff, msg_len); //can_overflow is false, it's important
 		send_bytes += msg_len;
 
 		auto new_percent = (unsigned) (100 * send_bytes / total_msg_bytes);

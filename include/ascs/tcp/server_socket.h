@@ -40,7 +40,7 @@ public:
 	virtual void take_over(std::shared_ptr<generic_server_socket> socket_ptr) {} //restore this socket from socket_ptr
 
 	void disconnect() {force_shutdown();}
-	void force_shutdown() {this->dispatch_in_io_strand([this]() {do_force_shutdown();});}
+	void force_shutdown() {this->defer_in_io_strand([this]() {do_force_shutdown();});}
 	void graceful_shutdown()
 	{
 		this->dispatch_in_io_strand([this]() {
@@ -76,8 +76,8 @@ private:
 	// 1. on_xxxx callbacks on this object;
 	// 2. use this->post or this->set_timer to emit an async event, then in the callback.
 	//otherwise, you must protect them to not be called with reset and on_close simultaneously
-	virtual void attach_io_context(boost::asio::io_context& io_context_, unsigned refs) {server.get_service_pump().assign_io_context(io_context_, refs);}
-	virtual void detach_io_context(boost::asio::io_context& io_context_, unsigned refs) {server.get_service_pump().return_io_context(io_context_, refs);}
+	virtual void attach_io_context(boost::asio::io_context& io_context, unsigned refs) {server.get_service_pump().assign_io_context(io_context, refs);}
+	virtual void detach_io_context(boost::asio::io_context& io_context, unsigned refs) {server.get_service_pump().return_io_context(io_context, refs);}
 
 	void do_force_shutdown() {if (super::link_status::FORCE_SHUTTING_DOWN != this->status) this->show_info("server link:", "been shut down."); super::force_shutdown();}
 
