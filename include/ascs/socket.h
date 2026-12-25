@@ -558,9 +558,13 @@ protected:
 		size_t size_in_byte = 0;
 		in_container_type temp_buffer;
 		constexpr_if (IS_CONST(msg_t) || !IS_BASE_OF(InMsgType, msg_t))
-			ascs::do_something_to_all(msg_can, [&](msg_t& msg) {size_in_byte += msg.size(); temp_buffer.emplace_back(msg.data(), msg.size());});
+			ascs::do_something_to_all(msg_can, [&](msg_t& msg) {
+				size_in_byte += msg.size(); temp_buffer.emplace_back(msg.data(), msg.size()); assert(!temp_buffer.back().empty());
+			});
 		else
-			ascs::do_something_to_all(msg_can, [&](msg_t& msg) {size_in_byte += msg.size(); temp_buffer.emplace_back(std::move(msg));});
+			ascs::do_something_to_all(msg_can, [&](msg_t& msg) {
+				size_in_byte += msg.size(); temp_buffer.emplace_back(std::move(msg)); assert(!temp_buffer.back().empty());
+			});
 
 		return enqueue_msg(temp_buffer, size_in_byte, prior);
 	}
@@ -571,8 +575,9 @@ protected:
 	{
 		size_t size_in_byte = 0;
 		in_container_type temp_buffer;
-		ascs::do_something_to_all(msg_can,
-			[&](const DECAY(T)::value_type& msg) {size_in_byte += msg.size(); temp_buffer.emplace_back(msg.data(), msg.size());});
+		ascs::do_something_to_all(msg_can, [&](const DECAY(T)::value_type& msg) {
+			size_in_byte += msg.size(); temp_buffer.emplace_back(msg.data(), msg.size()); assert(!temp_buffer.back().empty());
+		});
 
 		return enqueue_msg(temp_buffer, size_in_byte, prior);
 	}
@@ -582,7 +587,9 @@ protected:
 	{
 		size_t size_in_byte = 0;
 		in_container_type temp_buffer;
-		ascs::do_something_to_all(msg_can, [&](DECAY(T)::value_type& msg) {size_in_byte += msg.size(); temp_buffer.emplace_back(std::move(msg));});
+		ascs::do_something_to_all(msg_can, [&](DECAY(T)::value_type& msg) {
+			size_in_byte += msg.size(); temp_buffer.emplace_back(std::move(msg)); assert(!temp_buffer.back().empty());
+		});
 
 		return enqueue_msg(temp_buffer, size_in_byte, prior);
 	}
@@ -635,9 +642,13 @@ protected:
 		size_t size_in_byte = 0;
 		in_container_type temp_buffer;
 		constexpr_if (IS_CONST(msg_t) || !IS_BASE_OF(InMsgType, msg_t))
-			ascs::do_something_to_all(msg_can, [&](msg_t& msg) {size_in_byte += msg.size(); temp_buffer.emplace_back(msg.data(), msg.size());});
+			ascs::do_something_to_all(msg_can, [&](msg_t& msg) {
+				size_in_byte += msg.size(); temp_buffer.emplace_back(msg.data(), msg.size()); assert(!temp_buffer.back().empty());
+			});
 		else
-			ascs::do_something_to_all(msg_can, [&](msg_t& msg) {size_in_byte += msg.size(); temp_buffer.emplace_back(std::move(msg));});
+			ascs::do_something_to_all(msg_can, [&](msg_t& msg) {
+				size_in_byte += msg.size(); temp_buffer.emplace_back(std::move(msg)); assert(!temp_buffer.back().empty());
+			});
 
 		return enqueue_msg(temp_buffer, size_in_byte, duration, prior);
 	}
@@ -653,8 +664,9 @@ protected:
 
 		size_t size_in_byte = 0;
 		in_container_type temp_buffer;
-		ascs::do_something_to_all(msg_can,
-			[&](const DECAY(T)::value_type& msg) {size_in_byte += msg.size(); temp_buffer.emplace_back(msg.data(), msg.size());});
+		ascs::do_something_to_all(msg_can, [&](const DECAY(T)::value_type& msg) {
+			size_in_byte += msg.size(); temp_buffer.emplace_back(msg.data(), msg.size()); assert(!temp_buffer.back().empty());
+		});
 
 		return enqueue_msg(temp_buffer, size_in_byte, duration, prior);
 	}
@@ -669,7 +681,9 @@ protected:
 
 		size_t size_in_byte = 0;
 		in_container_type temp_buffer;
-		ascs::do_something_to_all(msg_can, [&](DECAY(T)::value_type& msg) {size_in_byte += msg.size(); temp_buffer.emplace_back(std::move(msg));});
+		ascs::do_something_to_all(msg_can, [&](DECAY(T)::value_type& msg) {
+			size_in_byte += msg.size(); temp_buffer.emplace_back(std::move(msg)); assert(!temp_buffer.back().empty());
+		});
 
 		return enqueue_msg(temp_buffer, size_in_byte, duration, prior);
 	}
