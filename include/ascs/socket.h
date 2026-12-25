@@ -551,20 +551,18 @@ protected:
 		return true;
 	}
 
-#if defined(_MSC_VER) || defined(HAS_CONSTEXPR_IF) //workaround for the defect of MSVC's SFINAE
+#if defined(_MSC_VER) || defined(HAS_CONSTEXPR_IF) //workaround for the defect of MSVC's SFINAF
 	template<typename T, typename = DECAY(T)::value_type> bool do_direct_send_msgs(T&& msg_can, bool prior = false)
 	{
 		typedef typename std::conditional<IS_CONST(typename std::remove_reference<T>::type), const DECAY(T)::value_type, DECAY(T)::value_type>::type msg_t;
 		size_t size_in_byte = 0;
 		in_container_type temp_buffer;
 		constexpr_if (IS_CONST(msg_t) || !IS_BASE_OF(InMsgType, msg_t))
-			ascs::do_something_to_all(msg_can, [&](msg_t& msg) {
-				size_in_byte += msg.size(); temp_buffer.emplace_back(msg.data(), msg.size()); assert(!temp_buffer.back().empty());
-			});
+			ascs::do_something_to_all(msg_can,
+				[&](msg_t& msg) {size_in_byte += msg.size(); temp_buffer.emplace_back(msg.data(), msg.size()); assert(!temp_buffer.back().empty());});
 		else
-			ascs::do_something_to_all(msg_can, [&](msg_t& msg) {
-				size_in_byte += msg.size(); temp_buffer.emplace_back(std::move(msg)); assert(!temp_buffer.back().empty());
-			});
+			ascs::do_something_to_all(msg_can,
+				[&](msg_t& msg) {size_in_byte += msg.size(); temp_buffer.emplace_back(std::move(msg)); assert(!temp_buffer.back().empty());});
 
 		return enqueue_msg(temp_buffer, size_in_byte, prior);
 	}
@@ -587,9 +585,8 @@ protected:
 	{
 		size_t size_in_byte = 0;
 		in_container_type temp_buffer;
-		ascs::do_something_to_all(msg_can, [&](DECAY(T)::value_type& msg) {
-			size_in_byte += msg.size(); temp_buffer.emplace_back(std::move(msg)); assert(!temp_buffer.back().empty());
-		});
+		ascs::do_something_to_all(msg_can,
+			[&](DECAY(T)::value_type& msg) {size_in_byte += msg.size(); temp_buffer.emplace_back(std::move(msg)); assert(!temp_buffer.back().empty());});
 
 		return enqueue_msg(temp_buffer, size_in_byte, prior);
 	}
@@ -619,7 +616,8 @@ protected:
 
 	sync_call_result enqueue_msg(in_container_type& msg_can, size_t size_in_byte, unsigned duration, bool prior)
 	{
-		assert(!msg_can.empty());
+		if (msg_can.empty())
+			return sync_call_result::SUCCESS;
 
 		msg_can.back().check_and_create_promise(true);
 		auto p = msg_can.back().p;
@@ -630,25 +628,21 @@ protected:
 		return 0 == duration || std::future_status::ready == f.wait_for(std::chrono::milliseconds(duration)) ? f.get() : sync_call_result::TIMEOUT;
 	}
 
-#if defined(_MSC_VER) || defined(HAS_CONSTEXPR_IF) //workaround for the defect of MSVC's SFINAE
+#if defined(_MSC_VER) || defined(HAS_CONSTEXPR_IF) //workaround for the defect of MSVC's SFINAF
 	template<typename T, typename = DECAY(T)::value_type> sync_call_result do_direct_sync_send_msgs(T&& msg_can, unsigned duration = 0, bool prior = false)
 	{
 		if (stopped())
 			return sync_call_result::NOT_APPLICABLE;
-		else if (msg_can.empty())
-			return sync_call_result::SUCCESS;
 
 		typedef typename std::conditional<IS_CONST(typename std::remove_reference<T>::type), const DECAY(T)::value_type, DECAY(T)::value_type>::type msg_t;
 		size_t size_in_byte = 0;
 		in_container_type temp_buffer;
 		constexpr_if (IS_CONST(msg_t) || !IS_BASE_OF(InMsgType, msg_t))
-			ascs::do_something_to_all(msg_can, [&](msg_t& msg) {
-				size_in_byte += msg.size(); temp_buffer.emplace_back(msg.data(), msg.size()); assert(!temp_buffer.back().empty());
-			});
+			ascs::do_something_to_all(msg_can,
+				[&](msg_t& msg) {size_in_byte += msg.size(); temp_buffer.emplace_back(msg.data(), msg.size()); assert(!temp_buffer.back().empty());});
 		else
-			ascs::do_something_to_all(msg_can, [&](msg_t& msg) {
-				size_in_byte += msg.size(); temp_buffer.emplace_back(std::move(msg)); assert(!temp_buffer.back().empty());
-			});
+			ascs::do_something_to_all(msg_can,
+				[&](msg_t& msg) {size_in_byte += msg.size(); temp_buffer.emplace_back(std::move(msg)); assert(!temp_buffer.back().empty());});
 
 		return enqueue_msg(temp_buffer, size_in_byte, duration, prior);
 	}
@@ -659,8 +653,6 @@ protected:
 	{
 		if (stopped())
 			return sync_call_result::NOT_APPLICABLE;
-		else if (msg_can.empty())
-			return sync_call_result::SUCCESS;
 
 		size_t size_in_byte = 0;
 		in_container_type temp_buffer;
@@ -676,14 +668,11 @@ protected:
 	{
 		if (stopped())
 			return sync_call_result::NOT_APPLICABLE;
-		else if (msg_can.empty())
-			return sync_call_result::SUCCESS;
 
 		size_t size_in_byte = 0;
 		in_container_type temp_buffer;
-		ascs::do_something_to_all(msg_can, [&](DECAY(T)::value_type& msg) {
-			size_in_byte += msg.size(); temp_buffer.emplace_back(std::move(msg)); assert(!temp_buffer.back().empty());
-		});
+		ascs::do_something_to_all(msg_can,
+			[&](DECAY(T)::value_type& msg) {size_in_byte += msg.size(); temp_buffer.emplace_back(std::move(msg)); assert(!temp_buffer.back().empty());});
 
 		return enqueue_msg(temp_buffer, size_in_byte, duration, prior);
 	}

@@ -259,8 +259,10 @@ int main(int argc, const char* argv[])
 	//because of normal_socket, this server cannot support fixed_length_packer/fixed_length_unpacker and prefix_suffix_packer/prefix_suffix_unpacker,
 	//the reason is these packer and unpacker need additional initializations that normal_socket not implemented, see echo_socket's constructor for more details.
 	single_service_pump<callbacks::server<server_base<normal_socket>>> normal_server_;
-	//following statements demonstrate how to accept just one client at server endpoint
-	normal_server_.register_async_accept_num([](server_base<normal_socket>*) {return 1;});
+	//following statements demonstrate how to accept just one client (by stop the listening) at server endpoint, so if you run
+	// 2 instances of demo client, the latter's normal client will not be able to connect to the server, please note.
+	normal_server_.register_async_accept_num([](server_base<normal_socket>*) {return 1;}); //perform just one async_accept
+	//stop listening after the first connection is established.
 	normal_server_.register_on_accept([](server_base<normal_socket>* server, server_base<normal_socket>::object_ctype&) {server->stop_listen(); return true;}, false);
 
 	//demonstrate how to use single_service_pump

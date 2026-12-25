@@ -107,8 +107,8 @@ public:
 	object_buffer(T* _buffer) : buffer(_buffer) {}
 	object_buffer(buffer_ctype& _buffer) : buffer(_buffer) {}
 	object_buffer(buffer_type&& _buffer) : buffer(std::move(_buffer)) {}
-#if defined(_MSC_VER) && !defined(HAS_CONSTEXPR_IF) //workaround for the defect of MSVC's SFINAE
-	object_buffer(const char* data, size_t size) {assert(false);}
+#if defined(_MSC_VER) && !defined(HAS_CONSTEXPR_IF) //workaround for the defect of MSVC's SFINAF
+	object_buffer(const char*, size_t) {assert(false);}
 #endif
 
 	buffer_ctype& raw_buffer() const {return buffer;}
@@ -191,7 +191,7 @@ public:
 	using typename i_packer<MsgType>::msg_type;
 	using typename i_packer<MsgType>::msg_ctype;
 
-	virtual msg_type pack_msg(const char* const pstr[], const size_t len[], size_t num, bool native = false) {assert(false); return msg_type();}
+	virtual msg_type pack_msg(const char* const [], const size_t [], size_t, bool native = false) {assert(false); return msg_type();}
 };
 
 //unpacker concept
@@ -471,8 +471,8 @@ template<typename T> struct obj_with_begin_time : public T
 	obj_with_begin_time() {}
 	obj_with_begin_time(const T& obj) : T(obj) {}
 	obj_with_begin_time(T&& obj) : T(std::move(obj)) {}
-#if defined(_MSC_VER) && !defined(HAS_CONSTEXPR_IF) //workaround for the defect of MSVC's SFINAE
-	template<typename Any, typename = ENABLE_IF_IS_NOT(Any, T, bool)> obj_with_begin_time(const Any& obj) {assert(false);}
+#if defined(_MSC_VER) && !defined(HAS_CONSTEXPR_IF) //workaround for the defect of MSVC's SFINAF
+	template<typename Any, typename = ENABLE_IF_IS_NOT(Any, T, bool)> obj_with_begin_time(const Any&) {assert(false);}
 #endif
 	obj_with_begin_time(const char* data, size_t size) : T(data, size) {}
 	//obj_with_begin_time& operator=(const T& obj) {T::operator=(obj); restart(); return *this;}
@@ -496,8 +496,8 @@ template<typename T> struct obj_with_begin_time_promise : public obj_with_begin_
 	obj_with_begin_time_promise(bool promise = false) {check_and_create_promise(promise);}
 	obj_with_begin_time_promise(const T& obj, bool promise = false) : super(obj) {check_and_create_promise(promise);}
 	obj_with_begin_time_promise(T&& obj, bool promise = false) : super(std::move(obj)) {check_and_create_promise(promise);}
-#if defined(_MSC_VER) && !defined(HAS_CONSTEXPR_IF) //workaround for the defect of MSVC's SFINAE
-	template<typename Any, typename = ENABLE_IF_IS_NOT(Any, T, bool)> obj_with_begin_time_promise(const Any& obj) {assert(false);}
+#if defined(_MSC_VER) && !defined(HAS_CONSTEXPR_IF) //workaround for the defect of MSVC's SFINAF
+	template<typename Any, typename = ENABLE_IF_IS_NOT(Any, T, bool)> obj_with_begin_time_promise(const Any&) {assert(false);}
 #endif
 	obj_with_begin_time_promise(const char* data, size_t size, bool promise = false) : super(data, size) {check_and_create_promise(promise);}
 
