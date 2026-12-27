@@ -104,17 +104,17 @@ public:
 	typedef const buffer_type buffer_ctype;
 
 	object_buffer() {}
-	object_buffer(T* _buffer) : buffer(_buffer) {}
-	object_buffer(buffer_ctype& _buffer) : buffer(_buffer) {}
-	object_buffer(buffer_type&& _buffer) : buffer(std::move(_buffer)) {}
+	object_buffer(T* buffer_) : buffer(buffer_) {}
+	object_buffer(buffer_ctype& buffer_) : buffer(buffer_) {}
+	object_buffer(buffer_type&& buffer_) : buffer(std::move(buffer_)) {}
 #if defined(_MSC_VER) && !defined(HAS_CONSTEXPR_IF) //workaround for the defect of MSVC's SFINAF
-	object_buffer(const char*, size_t) {assert(false);}
+	object_buffer(const char*, size_t) {assert(false); unified_out::warning_out("DO NOT construct object_buffer from here!");}
 #endif
 
 	buffer_ctype& raw_buffer() const {return buffer;}
-	void raw_buffer(T* _buffer) {buffer.reset(_buffer);}
-	void raw_buffer(buffer_ctype& _buffer) {buffer = _buffer;}
-	void raw_buffer(buffer_type&& _buffer) {buffer = std::move(_buffer);}
+	void raw_buffer(T* buffer_) {buffer.reset(buffer_);}
+	void raw_buffer(buffer_ctype& buffer_) {buffer = buffer_;}
+	void raw_buffer(buffer_type&& buffer_) {buffer = std::move(buffer_);}
 
 	//the following five functions are needed by ascs
 	bool empty() const {return !buffer || buffer->empty();}
@@ -131,10 +131,12 @@ template<typename T> using unique_buffer = object_buffer<std::unique_ptr, T>;
 //unlike unique_buffer, shared_buffer is copyable (seemingly), but unique_buffer is a bit more efficient.
 template<typename T> using shared_buffer = object_buffer<std::shared_ptr, T>;
 
-#define IS_CONST(T) std::is_const<T>::value
+#define IS_CONST(T) std::is_const<typename std::remove_reference<T>::type>::value
+#define IS_RVALUE(T) !std::is_lvalue_reference<T>::value //muse use T&& to accept parameter T
 #define DECAY(T) typename std::decay<T>::type
 #define IS_CLASS(T) std::is_class<DECAY(T)>::value
 #define IS_BASE_OF(Type, T) std::is_base_of<Type, DECAY(T)>::value
+#define IS_MOVEABLE(Type, T) (!IS_CONST(T) && IS_RVALUE(T) && IS_BASE_OF(Type, T))
 #define ENABLE_IF_IS(T, Type, Re) typename std::enable_if<IS_BASE_OF(Type, T), Re>::type
 #define ENABLE_IF_IS_NOT(T, Type, Re) typename std::enable_if<IS_CLASS(T) && !IS_BASE_OF(Type, T), Re>::type
 #define ENABLE_IF_IS_CLASS(T, Re) typename std::enable_if<IS_CLASS(T), Re>::type
@@ -472,7 +474,8 @@ template<typename T> struct obj_with_begin_time : public T
 	obj_with_begin_time(const T& obj) : T(obj) {}
 	obj_with_begin_time(T&& obj) : T(std::move(obj)) {}
 #if defined(_MSC_VER) && !defined(HAS_CONSTEXPR_IF) //workaround for the defect of MSVC's SFINAF
-	template<typename Any, typename = ENABLE_IF_IS_NOT(Any, T, bool)> obj_with_begin_time(const Any&) {assert(false);}
+	template<typename Any, typename = ENABLE_IF_IS_NOT(Any, T, bool)>
+	obj_with_begin_time(const Any&) {assert(false); unified_out::warning_out("DO NOT construct obj_with_begin_time from here!");}
 #endif
 	obj_with_begin_time(const char* data, size_t size) : T(data, size) {}
 	//obj_with_begin_time& operator=(const T& obj) {T::operator=(obj); restart(); return *this;}
@@ -497,7 +500,8 @@ template<typename T> struct obj_with_begin_time_promise : public obj_with_begin_
 	obj_with_begin_time_promise(const T& obj, bool promise = false) : super(obj) {check_and_create_promise(promise);}
 	obj_with_begin_time_promise(T&& obj, bool promise = false) : super(std::move(obj)) {check_and_create_promise(promise);}
 #if defined(_MSC_VER) && !defined(HAS_CONSTEXPR_IF) //workaround for the defect of MSVC's SFINAF
-	template<typename Any, typename = ENABLE_IF_IS_NOT(Any, T, bool)> obj_with_begin_time_promise(const Any&) {assert(false);}
+	template<typename Any, typename = ENABLE_IF_IS_NOT(Any, T, bool)>
+	obj_with_begin_time_promise(const Any&) {assert(false); unified_out::warning_out("DO NOT construct obj_with_begin_time_promise from here!");}
 #endif
 	obj_with_begin_time_promise(const char* data, size_t size, bool promise = false) : super(data, size) {check_and_create_promise(promise);}
 
@@ -596,6 +600,13 @@ template<typename T> ENABLE_IF_IS_CLASS(T, bool) FUNNAME(T&& msg, bool can_overf
 { \
 	if (!can_overflow && !this->shrink_send_buffer()) \
 		return false; \
+	else constexpr_if (!IS_MOVEABLE(in_msg_type, T)) \
+	{ \
+		auto_duration dur(stat.pack_time_sum); \
+		auto xvalue = this->packer()->pack_msg(std::forward<T>(msg), NATIVE); \
+		dur.end(); \
+		return do_direct_send_msg(std::move(xvalue), prior); \
+	} \
 	typename Packer::container_type msg_can; \
 	auto_duration dur(stat.pack_time_sum); \
 	auto re = this->packer()->pack_msg(std::forward<T>(msg), msg_can, NATIVE); \
@@ -677,6 +688,13 @@ template<typename T> ENABLE_IF_IS_CLASS(T, sync_call_result) FUNNAME(T&& msg, un
 { \
 	if (!can_overflow && !this->shrink_send_buffer()) \
 		return sync_call_result::NOT_APPLICABLE; \
+	else constexpr_if (!IS_MOVEABLE(in_msg_type, T)) \
+	{ \
+		auto_duration dur(stat.pack_time_sum); \
+		auto xvalue = this->packer()->pack_msg(std::forward<T>(msg), NATIVE); \
+		dur.end(); \
+		return do_direct_sync_send_msg(std::move(xvalue), duration, prior); \
+	} \
 	typename Packer::container_type msg_can; \
 	auto_duration dur(stat.pack_time_sum); \
 	auto re = this->packer()->pack_msg(std::forward<T>(msg), msg_can, NATIVE); \

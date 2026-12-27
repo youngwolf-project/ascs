@@ -554,7 +554,7 @@ protected:
 #if defined(_MSC_VER) || defined(HAS_CONSTEXPR_IF) //workaround for the defect of MSVC's SFINAF
 	template<typename T, typename = DECAY(T)::value_type> bool do_direct_send_msgs(T&& msg_can, bool prior = false)
 	{
-		typedef typename std::conditional<IS_CONST(typename std::remove_reference<T>::type), const DECAY(T)::value_type, DECAY(T)::value_type>::type msg_t;
+		typedef typename std::conditional<IS_CONST(T), const DECAY(T)::value_type, DECAY(T)::value_type>::type msg_t;
 		size_t size_in_byte = 0;
 		in_container_type temp_buffer;
 		constexpr_if (IS_CONST(msg_t) || !IS_BASE_OF(InMsgType, msg_t))
@@ -634,7 +634,7 @@ protected:
 		if (stopped())
 			return sync_call_result::NOT_APPLICABLE;
 
-		typedef typename std::conditional<IS_CONST(typename std::remove_reference<T>::type), const DECAY(T)::value_type, DECAY(T)::value_type>::type msg_t;
+		typedef typename std::conditional<IS_CONST(T), const DECAY(T)::value_type, DECAY(T)::value_type>::type msg_t;
 		size_t size_in_byte = 0;
 		in_container_type temp_buffer;
 		constexpr_if (IS_CONST(msg_t) || !IS_BASE_OF(InMsgType, msg_t))
