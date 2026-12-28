@@ -61,11 +61,11 @@ public:
 
 	//if the connection is broken unexpectedly, generic_client_socket will try to reconnect to the server automatically (if need_reconnect is true).
 	void disconnect(bool reconnect = false) {force_shutdown(reconnect);}
-	void force_shutdown(bool reconnect = false) {need_reconnect = reconnect; this->defer_in_io_strand(ASCS_COPY_ALL_AND_THIS() {do_force_shutdown(reconnect);});}
+	void force_shutdown(bool reconnect = false) {need_reconnect = reconnect; this->defer_in_io_strand([reconnect, this]() {do_force_shutdown(reconnect);});}
 	void graceful_shutdown(bool reconnect = false)
 	{
 		need_reconnect = reconnect;
-		this->dispatch_in_io_strand(ASCS_COPY_ALL_AND_THIS() {
+		this->dispatch_in_io_strand([reconnect, this]() {
 			if (reconnect && this->is_broken() && !this->started())
 				return this->start();
 			else if (this->is_broken())
@@ -171,7 +171,7 @@ private:
 				need_reconnect = false;
 			else if (!bind())
 			{
-				if (this->set_timer(TIMER_CONNECT, delay, ASCS_COPY_ALL_AND_THIS(typename super::tid id)->bool {prepare_next_reconnect(ec); return false;}))
+				if (this->set_timer(TIMER_CONNECT, delay, [ec, this](typename super::tid id)->bool {prepare_next_reconnect(ec); return false;}))
 					return true;
 			}
 			else if (this->set_timer(TIMER_CONNECT, delay, [this](typename super::tid id)->bool {connect(); return false;}))

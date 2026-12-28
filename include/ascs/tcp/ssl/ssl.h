@@ -70,7 +70,7 @@ public:
 	void disconnect(bool reconnect = false) {force_shutdown(reconnect);}
 	void force_shutdown(bool reconnect = false)
 	{
-		this->defer_in_io_strand(ASCS_COPY_ALL_AND_THIS() {
+		this->defer_in_io_strand([reconnect, this]() {
 			if (!this->is_ready())
 				return super::force_shutdown(reconnect);
 
